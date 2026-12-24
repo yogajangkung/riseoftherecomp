@@ -4467,6 +4467,15 @@
 #ifndef T_HALF_PIXEL
 #define T_HALF_PIXEL           0
 #endif
+// Whether a 2_10_10_10_FLOAT target is kept in half floats, its range (0 to
+// 31.875, alpha 0 to 1) held by the pixel shader: Rise of the Tomb Raider's
+// scene reaches 15 in it, and cut at one nothing bright is left to tone map.
+#if defined(ROTTR_TITLE)
+#define T_FLOAT10_TARGETS      1
+#endif
+#ifndef T_FLOAT10_TARGETS
+#define T_FLOAT10_TARGETS      0
+#endif
 // Whether a vertex program fetches by an index it works out -- Rise of the
 // Tomb Raider's bones and placements, a matrix each -- so that the draw's own
 // range of vertices says nothing of what it reads there.

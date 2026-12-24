@@ -89,13 +89,8 @@ namespace vk::renderer::detail
         // 2 and the world into 10, one surface, and with an image for each
         // (10 was an 8_8_8_8 one) what a clear named as 2 never reached the
         // world's.
-#if defined(ROTTR_TITLE)
-        // 2_10_10_10_FLOAT holds 0 to 31.875, and this title's scene reaches
-        // 15 in it: cut at one, nothing bright is left to tone map.
-        case 3: case 12: return VK_FORMAT_R16G16B16A16_SFLOAT;
-#else
-        case 3: case 12:
-#endif
+        // 2_10_10_10_FLOAT holds 0 to 31.875 (T_FLOAT10_TARGETS).
+        case 3: case 12: if constexpr (T_FLOAT10_TARGETS) return VK_FORMAT_R16G16B16A16_SFLOAT; [[fallthrough]];
         case 2: case 10: return VK_FORMAT_A2B10G10R10_UNORM_PACK32;
         case 4:  return VK_FORMAT_R16G16_SNORM;
         case 5:  return VK_FORMAT_R16G16B16A16_SNORM;

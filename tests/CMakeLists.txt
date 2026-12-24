@@ -436,6 +436,14 @@ target_include_directories(computed-fetch-test PRIVATE "${MW2_RUNTIME}/gpu/vulka
 target_compile_definitions(computed-fetch-test PRIVATE T_COMPUTED_FETCHES=1)
 add_test(NAME computed-fetch COMMAND computed-fetch-test)
 
+# The texture formats 27 to 29 (16_EXPAND and wider) are half floats.
+add_executable(expand-format-test
+    "${CMAKE_CURRENT_SOURCE_DIR}/expand_format_test.cpp"
+    "${MW2_RUNTIME}/gpu/vulkan/texture_formats.cpp")
+target_include_directories(expand-format-test PRIVATE "${MW2_RUNTIME}/gpu/vulkan" ${Vulkan_INCLUDE_DIR})
+target_compile_definitions(expand-format-test PRIVATE MW2_HAVE_VULKAN=1)
+add_test(NAME expand-format COMMAND expand-format-test)
+
 # ---- a pixel program without the alpha test --------------------------------
 # A draw with the alpha test off is drawn, on a Mali, with its pixel program
 # built without the test: no discard, so the depth is tested and written

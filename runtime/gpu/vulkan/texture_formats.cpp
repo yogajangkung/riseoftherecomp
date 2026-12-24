@@ -26,9 +26,10 @@ int vk::formats::VulkanFormatFor(uint32_t format)
     case 24:                  return VK_FORMAT_R16_UNORM;
     case 25:                  return VK_FORMAT_R16G16_UNORM;
     case 26:                  return VK_FORMAT_R16G16B16A16_UNORM;
-    case 30:                  return VK_FORMAT_R16_SFLOAT;
-    case 31:                  return VK_FORMAT_R16G16_SFLOAT;
-    case 32:                  return VK_FORMAT_R16G16B16A16_SFLOAT;
+    // 27 to 29 are 16_EXPAND to 16_16_16_16_EXPAND: half floats as well.
+    case 27: case 30:         return VK_FORMAT_R16_SFLOAT;
+    case 28: case 31:         return VK_FORMAT_R16G16_SFLOAT;
+    case 29: case 32:         return VK_FORMAT_R16G16B16A16_SFLOAT;
     case 36:                  return VK_FORMAT_R32_SFLOAT;
     case 37:                  return VK_FORMAT_R32G32_SFLOAT;
     case 38:                  return VK_FORMAT_R32G32B32A32_SFLOAT;

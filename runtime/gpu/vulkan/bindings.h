@@ -282,6 +282,8 @@ namespace vk::bindings
     // The last of those four words: bit i, colour target i is the gamma form;
     // and the exponent bias of target i above 0, six signed bits from here.
     constexpr uint32_t OutputBiasShift(uint32_t target) { return 2 + 6 * target; }
+    // And from this bit up, one for each target that is a 2_10_10_10_FLOAT.
+    constexpr uint32_t kOutputFloat10Shift = 28;
     // As the pixel program takes it out: up to the top, then back down signed.
     static_assert(int32_t(uint32_t(-3 & 0x3F) << OutputBiasShift(1) << (26 - OutputBiasShift(1))) >> 26 == -3 &&
                   int32_t(uint32_t(31) << OutputBiasShift(3) << (26 - OutputBiasShift(3))) >> 26 == 31);

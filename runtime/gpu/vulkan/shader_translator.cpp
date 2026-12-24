@@ -3966,9 +3966,23 @@ namespace
                                           m_module.ConstantU(0x3F800000) }) });
                 }
                 Id value = Emit(Op::Load, m_float4, { colour });
-                Module::Emit(m_module.Code(), Op::Store,
-                             { colour, Emit(Op::VectorTimesScalar, m_float4,
-                                            { value, scale }) });
+                value = Emit(Op::VectorTimesScalar, m_float4, { value, scale });
+                if constexpr (T_FLOAT10_TARGETS)
+                {
+                    // Half floats stand for a 2_10_10_10_FLOAT target: its range, before the blend.
+                    const Id none = m_module.ConstantF(0.0f), most = m_module.ConstantF(31.875f);
+                    const Id held = Glsl450(Glsl::NClamp, m_float4,
+                        { value, BuildVector(none, none, none, none),
+                          BuildVector(most, most, most, m_module.ConstantF(1.0f)) });
+                    const Id wanted = Emit(Op::INotEqual, m_bool,
+                        { Emit(Op::BitwiseAnd, m_uint, { RecordWord(bindings::kRecordPixel + 3),
+                                                         m_module.ConstantU(1u << (bindings::kOutputFloat10Shift + i)) }),
+                          m_module.ConstantU(0) });
+                    const Id wanted4 = Emit(Op::CompositeConstruct, m_module.Vector(m_module.Bool(), 4),
+                                            { wanted, wanted, wanted, wanted });
+                    value = Emit(Op::Select, m_float4, { wanted4, held, value });
+                }
+                Module::Emit(m_module.Code(), Op::Store, { colour, value });
             }
         }
 

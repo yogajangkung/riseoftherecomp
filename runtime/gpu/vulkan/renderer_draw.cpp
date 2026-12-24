@@ -2119,12 +2119,15 @@ void vk::renderer::detail::DrawInSlot(const gpu::RegisterFile& r, const DrawCall
         const int32_t bias = std::clamp(colour.OutputExponent(), -31, 31);
         const float scale = std::bit_cast<float>(uint32_t(0x3F800000) + (bias << 23));
         // The last word: bindings::OutputBiasShift has what is where.
-        uint32_t outputs = !T_GAMMA_LINEAR && colour.Format() == 1;
+        const auto float10 = [](uint32_t format) { return uint32_t(T_FLOAT10_TARGETS && (format == 3 || format == 12)); };
+        uint32_t outputs = uint32_t(!T_GAMMA_LINEAR && colour.Format() == 1) |
+                           float10(colour.Format()) << bindings::kOutputFloat10Shift;
         for (uint32_t i = 0; i < 3; i++)
         {
             const gpu::ColorInfo info{ r[i == 0 ? gpu::RB_COLOR1_INFO : i == 1 ? gpu::RB_COLOR2_INFO
                                                                               : gpu::RB_COLOR3_INFO] };
-            outputs |= uint32_t(!T_GAMMA_LINEAR && info.Format() == 1) << (i + 1) | (uint32_t(std::max(info.OutputExponent(), -32)) & 0x3F) << bindings::OutputBiasShift(i + 1);
+            outputs |= uint32_t(!T_GAMMA_LINEAR && info.Format() == 1) << (i + 1) | (uint32_t(std::max(info.OutputExponent(), -32)) & 0x3F) << bindings::OutputBiasShift(i + 1) |
+                       float10(info.Format()) << (bindings::kOutputFloat10Shift + i + 1);
         }
         // MW2_TEST_MASKED_TEST_LOST=1, in a build with diagnostics: a draw with every
         // colour channel masked passes the alpha test everywhere, which is what a
