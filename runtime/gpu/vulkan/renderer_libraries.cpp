@@ -69,7 +69,7 @@ namespace
     VkPipeline OutputLibrary(const PipelineKey& key)
     {
         const OutputKey output{ key.blendControl, key.colourMask, key.colourFormat,
-                                key.depthFormat, key.samples };
+                                key.depthFormat, key.samples, key.extra };
         auto found = g.outputLibraries.find(output);
         if (found != g.outputLibraries.end()) return found->second;
         PipelineState state(key);

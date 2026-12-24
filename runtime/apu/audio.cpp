@@ -476,7 +476,7 @@ uint32_t apu::audio::RegisterClient(uint32_t callback, uint32_t callbackContext)
         c.context = callbackContext;
 // Black Ops' XAudio2 (XDK 11626) does the same: its callback 8251AEA8 is that
 // load and a branch, and the context is the object (docs/BO1-BRINGUP.md, Sound).
-#if defined(AW_TITLE) || defined(BO3_TITLE) || defined(BO1_TITLE)
+#if defined(AW_TITLE) || defined(BO3_TITLE) || defined(BO1_TITLE) || defined(ROTTR_TITLE)
         // This XAudio2 (XDK 21256) registers a callback that starts by loading
         // its object from where its argument points (`lwz r3,0(r3)`), and the
         // context it registers is not such a place: what stands there is the

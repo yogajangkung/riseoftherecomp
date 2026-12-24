@@ -49,7 +49,7 @@ namespace spirv
         FOrdEqual = 180, FOrdNotEqual = 182, FOrdLessThan = 184,
         FOrdGreaterThan = 186, FOrdLessThanEqual = 188,
         FOrdGreaterThanEqual = 190,
-        ShiftRightLogical = 194, ShiftLeftLogical = 196, BitwiseOr = 197,
+        ShiftRightLogical = 194, ShiftRightArithmetic = 195, ShiftLeftLogical = 196, BitwiseOr = 197,
         BitwiseXor = 198, BitwiseAnd = 199, Not = 200, BitFieldSExtract = 202,
         UGreaterThanEqual = 175, ULessThan = 176,
         GroupNonUniformBroadcastFirst = 338,

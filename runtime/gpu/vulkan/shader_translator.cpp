@@ -3,6 +3,8 @@
 #include "pwl_gamma.h"
 #include "spirv.h"
 #include "xenos_ucode.h"
+#include "../../env.h"
+#include "../../title.h"
 
 #include <algorithm>
 #include <array>
@@ -32,6 +34,13 @@ namespace
         uint32_t swizzle[3]{ 0, 1, 2 };
         float scale = 1.0f, bias = 0.0f;
     };
+
+    // The title's T_ZERO_TIMES (title.h), or MW2_ZERO_TIMES=1|0.
+    bool ZeroTimes()
+    {
+        static const bool zero = env::Text("MW2_ZERO_TIMES") ? env::Flag("MW2_ZERO_TIMES") : T_ZERO_TIMES != 0;
+        return zero;
+    }
 
     const DebugCapture& DebugConfig()
     {
@@ -204,6 +213,7 @@ namespace
         void StoreResult(const Alu& op, Id vectorResult, Id scalarResult);
 
         Id Emit(Op op, Id type, std::initializer_list<uint32_t> operands);
+        Id Times(Id type, Id a, Id b);
         Id Glsl450(Glsl instruction, Id type, std::initializer_list<uint32_t> operands);
         Id Splat(float value) { return m_module.ConstantSplatF(value); }
         Id Component(Id vector, uint32_t index)
@@ -262,6 +272,7 @@ namespace
         // A pixel program whose colour arithmetic may be done in sixteen
         // bits (shader::Translate's relaxed): what m_precise leaves out.
         bool m_relaxed;
+        bool m_zeroTimes = ZeroTimes();
         // The length of set 1's image arrays (shader::Translate's images).
         uint32_t m_images;
         // Which instructions may be worked out in sixteen bits, by their
@@ -345,6 +356,8 @@ namespace
         // (bindings::kRecordPixelTexels), counted from the first.
         uint32_t m_slotTexel[32]{};
         Id m_arena = 0;               // the frame arena, as dwords
+        Id m_exportAddress = 0, m_exportData[5]{};   // eA and eM0 to eM4
+        void WriteMemoryExports();
         Id m_arenaFloats = 0;         // and as vec4
         Id m_arenaTexels = 0;         // or, for a vertex program's vec4, a texel buffer of them
         Id m_arenaWords4 = 0;         // and one of four dwords a texel
@@ -428,6 +441,19 @@ namespace
         char text[128];
         std::snprintf(text, sizeof text, "%s %u is not translated yet", what, value);
         m_result.error = text;
+    }
+
+    // The console's multiply (T_ZERO_TIMES): nought where either operand is,
+    // which the driver's is not for infinity and NaN.
+    Id Translator::Times(Id type, Id a, Id b)
+    {
+        const Id product = Emit(Op::FMul, type, { a, b });
+        if (!m_zeroTimes) return product;
+        const bool wide = type == m_float4;
+        const Id boolean = wide ? m_bool4 : m_bool, nought = wide ? Splat(0.0f) : m_module.ConstantF(0.0f);
+        const Id either = Emit(Op::LogicalOr, boolean, { Emit(Op::FOrdEqual, boolean, { a, nought }),
+                                                         Emit(Op::FOrdEqual, boolean, { b, nought }) });
+        return Emit(Op::Select, type, { either, nought, product });
     }
 
     Id Translator::Emit(Op op, Id type, std::initializer_list<uint32_t> operands)
@@ -829,6 +855,10 @@ namespace
                 {
                     if (dest >= kExportMemoryAddress && dest <= kExportMemoryLast)
                         m_result.writesMemory = true;
+                    if (dest == kExportMemoryAddress && !a.SourceIsTemp(3))
+                        m_result.memoryStream = a.SourceRegister(3);
+                    else if (dest > kExportMemoryAddress && dest <= kExportMemoryLast)
+                        m_result.memoryElements = std::max(m_result.memoryElements, dest - kExportMemoryAddress);
                 }
                 else
                 {
@@ -871,7 +901,8 @@ namespace
                      { block, uint32_t(storage ? Decoration::BufferBlock : Decoration::Block) });
         Module::Emit(m_module.Decorations(), Op::MemberDecorate,
                      { block, 0, uint32_t(Decoration::Offset), 0 });
-        if (storage)
+        // A vertex program that exports to memory writes the arena.
+        if (storage && !(m_type == shader::Type::Vertex && m_result.writesMemory))
             Module::Emit(m_module.Decorations(), Op::MemberDecorate,
                          { block, 0, uint32_t(Decoration::NonWritable) });
         Id pointer = m_module.Pointer(StorageClass::Uniform, block);
@@ -1152,7 +1183,10 @@ namespace
                 if (!(m_result.colourMask & (1u << i))) continue;
                 m_colours[i] = m_module.Allocate();
                 Module::Emit(m_module.Declarations(), Op::Variable,
-                             { pointerOutputFloat4, m_colours[i], uint32_t(StorageClass::Output) });
+                             { pointerOutputFloat4, m_colours[i], uint32_t(StorageClass::Output),
+                               // Nought where the program ends without an export, as Xenia has it: a
+                               // lamp's does for a pixel out of its reach, and the driver's leftover was green.
+                               m_module.ConstantNull(m_float4) });
                 Module::Emit(m_module.Decorations(), Op::Decorate,
                              { m_colours[i], uint32_t(Decoration::Location), i });
                 m_entryInterface.push_back(m_colours[i]);
@@ -1177,6 +1211,46 @@ namespace
         }
     }
 
+
+    // eA.y is the element's index on top of 2^23, so its mantissa. The
+    // renderer says where the draw's elements go, in words two and three of
+    // the fetch block's first two entries, which no fetch reads: the arena
+    // dword of element `first`, how many there is room for, and `first`.
+    // shortcut: float4 elements in the order given, whatever format the stream
+    // constant names, and a vertex that skips its export writes noughts.
+    void Translator::WriteMemoryExports()
+    {
+        const Id at = FetchConstantWord(0, 2);
+        const Id count = FetchConstantWord(0, 3);
+        const Id first = FetchConstantWord(1, 2);
+        const Id address = Emit(Op::Load, m_float4, { m_exportAddress });
+        const Id index = Emit(Op::BitwiseAnd, m_uint,
+                              { Emit(Op::Bitcast, m_uint, { Emit(Op::CompositeExtract, m_float, { address, 1 }) }),
+                                m_module.ConstantU(0x7FFFFF) });
+        for (uint32_t element = 0; element < m_result.memoryElements; element++)
+        {
+            const Id relative = Emit(Op::ISub, m_uint,
+                                     { Emit(Op::IAdd, m_uint, { index, m_module.ConstantU(element) }), first });
+            const Id write = m_module.Allocate(), past = m_module.Allocate();
+            const Id inside = Emit(Op::ULessThan, m_bool, { relative, count });
+            Module::Emit(m_module.Code(), Op::SelectionMerge, { past, kSelectionControlNone });
+            Module::Emit(m_module.Code(), Op::BranchConditional, { inside, write, past });
+            Module::Emit(m_module.Code(), Op::Label, { write });
+            const Id value = Emit(Op::Load, m_float4, { m_exportData[element] });
+            const Id base = Emit(Op::IAdd, m_uint,
+                                 { at, Emit(Op::ShiftLeftLogical, m_uint, { relative, m_module.ConstantU(2) }) });
+            for (uint32_t c = 0; c < 4; c++)
+            {
+                const Id word = Emit(Op::Bitcast, m_uint, { Emit(Op::CompositeExtract, m_float, { value, c }) });
+                const Id to = Emit(Op::AccessChain, m_module.Pointer(StorageClass::Uniform, m_uint),
+                                   { m_arena, m_module.ConstantS(0),
+                                     Emit(Op::IAdd, m_uint, { base, m_module.ConstantU(c) }) });
+                Module::Emit(m_module.Code(), Op::Store, { to, word });
+            }
+            Module::Emit(m_module.Code(), Op::Branch, { past });
+            Module::Emit(m_module.Code(), Op::Label, { past });
+        }
+    }
 
     Id Translator::LoadTemp(uint32_t reg)
     {
@@ -1599,21 +1673,19 @@ namespace
         {
             if (dest < kInterpolatorCount) target = m_interpolators[dest];
             else if (dest == kExportPosition) target = m_position;
-            else if (dest == kExportPointSize) return;      // no point sprites yet
+            else if (dest == kExportPointSize) { m_result.writesPointSize = true; return; }  // no point sprites yet
             else if (dest >= kExportMemoryAddress && dest <= kExportMemoryLast)
             {
-                // A memory export writes to a guest physical address, and set 2
-                // is not guest memory: it is the frame arena, holding copies of
-                // only the vertex data each draw reads, at rewritten addresses.
-                // There is nowhere for this to land without mapping guest RAM to
-                // the GPU, which is a change to the whole design and not to this
-                // program. The geometry it draws is perfectly good, though, and
-                // refusing the program threw that away too -- 2376 draws a run,
-                // whose absence left holes in the depth buffer that the sky then
-                // filled in, white, over the floor. So the write is dropped and
-                // counted, and the drawing goes ahead.
-                m_result.droppedMemoryExports++;
-                return;
+                // Kept in variables and written at the program's end
+                // (WriteMemoryExports).
+                if (m_result.memoryStream != ~0u)
+                    target = dest == kExportMemoryAddress ? m_exportAddress
+                                                          : m_exportData[dest - kExportMemoryAddress - 1];
+                else
+                {
+                    m_result.droppedMemoryExports++;
+                    return;
+                }
             }
         }
         else
@@ -1704,17 +1776,17 @@ namespace
         auto cube = [&]() { return CubeCoordinates(a, b); };
         auto dot = [&](uint32_t count) {
             Id x = Component(a, 0), y = Component(b, 0);
-            Id sum = Emit(Op::FMul, m_float, { x, y });
+            Id sum = Times(m_float, x, y);
             for (uint32_t i = 1; i < count; i++)
-                sum = Glsl450(Glsl::Fma, m_float,
-                              { Component(a, i), Component(b, i), sum });
+                sum = m_zeroTimes ? Emit(Op::FAdd, m_float, { Times(m_float, Component(a, i), Component(b, i)), sum })
+                                  : Glsl450(Glsl::Fma, m_float, { Component(a, i), Component(b, i), sum });
             return BuildVector(sum, sum, sum, sum);
         };
 
         switch (op.Vector())
         {
         case VectorOpcode::Add:   return Emit(Op::FAdd, m_float4, { a, b });
-        case VectorOpcode::Mul:   return Emit(Op::FMul, m_float4, { a, b });
+        case VectorOpcode::Mul:   return Times(m_float4, a, b);
         case VectorOpcode::Max:   return Glsl450(Glsl::FMax, m_float4, { a, b });
         case VectorOpcode::Min:   return Glsl450(Glsl::FMin, m_float4, { a, b });
         case VectorOpcode::Seq:   return compare(Op::FOrdEqual);
@@ -1724,7 +1796,9 @@ namespace
         case VectorOpcode::Frc:   return Glsl450(Glsl::Fract, m_float4, { a });
         case VectorOpcode::Trunc: return Glsl450(Glsl::Trunc, m_float4, { a });
         case VectorOpcode::Floor: return Glsl450(Glsl::Floor, m_float4, { a });
-        case VectorOpcode::Mad:   return Glsl450(Glsl::Fma, m_float4, { a, b, c });
+        case VectorOpcode::Mad:
+            return m_zeroTimes ? Emit(Op::FAdd, m_float4, { Times(m_float4, a, b), c })
+                               : Glsl450(Glsl::Fma, m_float4, { a, b, c });
         case VectorOpcode::CndEq: return select(Op::FOrdEqual);
         case VectorOpcode::CndGe: return select(Op::FOrdGreaterThanEqual);
         case VectorOpcode::CndGt: return select(Op::FOrdGreaterThan);
@@ -1824,7 +1898,7 @@ namespace
         switch (opcode)
         {
         case ScalarOpcode::Adds:   r = Emit(Op::FAdd, m_float, { x, y }); break;
-        case ScalarOpcode::Muls:   r = Emit(Op::FMul, m_float, { x, y }); break;
+        case ScalarOpcode::Muls:   r = Times(m_float, x, y); break;
         case ScalarOpcode::Subs:   r = Emit(Op::FSub, m_float, { x, y }); break;
         case ScalarOpcode::MulsPrev2:
         {
@@ -1838,7 +1912,7 @@ namespace
                                  { Emit(Op::FOrdGreaterThanEqual, m_bool,
                                         { y, m_module.ConstantF(0.0f) }) }) });
             r = Emit(Op::Select, m_float,
-                     { bad, negativeMax, Emit(Op::FMul, m_float, { x, previous }) });
+                     { bad, negativeMax, Times(m_float, x, previous) });
             break;
         }
         case ScalarOpcode::Maxs:   r = Glsl450(Glsl::FMax, m_float, { x, y }); break;
@@ -1887,14 +1961,14 @@ namespace
             break;
         case ScalarOpcode::MulsPrev:
             if (!m_havePreviousScalar) { Fail("scalar prev with no previous result", 0); return 0; }
-            r = Emit(Op::FMul, m_float, { x, Emit(Op::Load, m_float, { m_previousScalar }) });
+            r = Times(m_float, x, Emit(Op::Load, m_float, { m_previousScalar }));
             break;
         case ScalarOpcode::SubsPrev:
             if (!m_havePreviousScalar) { Fail("scalar prev with no previous result", 0); return 0; }
             r = Emit(Op::FSub, m_float, { x, Emit(Op::Load, m_float, { m_previousScalar }) });
             break;
         case ScalarOpcode::Mulsc0:
-        case ScalarOpcode::Mulsc1: r = Emit(Op::FMul, m_float, { x, y }); break;
+        case ScalarOpcode::Mulsc1: r = Times(m_float, x, y); break;
         case ScalarOpcode::Addsc0:
         case ScalarOpcode::Addsc1: r = Emit(Op::FAdd, m_float, { x, y }); break;
         case ScalarOpcode::Subsc0:
@@ -2179,7 +2253,14 @@ namespace
             {
                 value = Emit(Op::ConvertUToF, m_float, { field });
             }
-            if (!isInteger) value = Emit(Op::FMul, m_float, { value, scaleOf(width) });
+            if (!isInteger)
+            {
+                value = Emit(Op::FMul, m_float, { value, scaleOf(width) });
+                // The most negative value is -1 too, as the one above it is: a
+                // tangent's two-bit w would be -2 without this.
+                if (isSigned && width < 32)
+                    value = Glsl450(Glsl::FMax, m_float, { value, m_module.ConstantF(-1.0f) });
+            }
             return value;
         };
 
@@ -2507,7 +2588,7 @@ namespace
         // loaded here, the constant's two dwords where they are used, and the
         // image is asked its size.
         const bool texels = m_pixelTexels && m_type == shader::Type::Pixel;
-        Id handle, perTexel[3]{}, constantLod = 0, scale = 0;
+        Id handle, perTexel[3]{}, constantLod = 0, scale = 0, integer = 0;
         if (texels)
         {
             const uint32_t first = bindings::kRecordPixelTexels / 4 + m_slotTexel[slot];
@@ -2517,7 +2598,12 @@ namespace
             const Id packed = word(texel, 1);
             const uint32_t exponent = (1u << bindings::kTexelExponentBits) - 1;
             constantLod = Emit(Op::Bitcast, m_float,
-                               { Emit(Op::BitwiseAnd, m_uint, { packed, m_module.ConstantU(~exponent) }) });
+                               { Emit(Op::BitwiseAnd, m_uint,
+                                      { packed, m_module.ConstantU(~(exponent << 1 | 1)) }) });
+            if constexpr (T_INTEGER_FETCHES)
+                integer = Emit(Op::INotEqual, m_bool,
+                               { Emit(Op::BitwiseAnd, m_uint, { packed, m_module.ConstantU(exponent + 1) }),
+                                 m_module.ConstantU(0) });
             // Two to the power of the exponent adjust, made as the bits of
             // the float: its exponent field, and nothing below it.
             scale = Emit(Op::Bitcast, m_float,
@@ -2565,10 +2651,10 @@ namespace
                              { handle, m_module.ConstantU((1u << bindings::kHandleImageBits) - 1) });
         Id samplerIndex = Emit(Op::ShiftRightLogical, m_uint,
                                { handle, m_module.ConstantU(bindings::kHandleImageBits) });
-        // A slot read back through the console's curve has a bit above the
-        // sampler's index (bindings::kHandlePiecewise).
+        // There are bits above the sampler's index (bindings::kHandlePiecewise,
+        // kHandleDivideShift).
         const bool readBack = m_result.readBack >> slot & 1;
-        if (readBack)
+        if (readBack || !texels)
             samplerIndex = Emit(Op::BitwiseAnd, m_uint,
                                 { samplerIndex, m_module.ConstantU(bindings::kSamplerCount - 1) });
         const uint32_t kind = m_result.textureKinds[slot];
@@ -2772,10 +2858,59 @@ namespace
         }
         // The fetch constant's exponent adjust scales what comes back by a
         // power of two.
-        if (!scale) scale = Glsl450(Glsl::Exp2, m_float, { SignedField(TextureFetchWord(slot, 3), 13, 6) });
+        // And the resolve's own, for a copy (bindings::kHandleDivideShift).
+        if (!scale)
+        {
+            const Id divide = Emit(Op::ConvertUToF, m_float,
+                                   { Emit(Op::BitwiseAnd, m_uint,
+                                          { Emit(Op::ShiftRightLogical, m_uint,
+                                                 { handle, m_module.ConstantU(bindings::kHandleDivideShift) }),
+                                            m_module.ConstantU(bindings::kHandleDivideMost) }) });
+            scale = Glsl450(Glsl::Exp2, m_float,
+                            { Emit(Op::FSub, m_float, { SignedField(TextureFetchWord(slot, 3), 13, 6), divide }) });
+            if constexpr (T_INTEGER_FETCHES)
+            {
+                // As bindings::IntegerFetch has it.
+                const Id format = Emit(Op::BitwiseAnd, m_uint, { TextureFetchWord(slot, 1), m_module.ConstantU(63) });
+                const Id bit = Emit(Op::BitwiseAnd, m_uint, { TextureFetchWord(slot, 3), m_module.ConstantU(1) });
+                for (const uint32_t eight : bindings::kEightBitFormats)
+                {
+                    const Id same = Emit(Op::IEqual, m_bool, { format, m_module.ConstantU(eight) });
+                    integer = integer ? Emit(Op::LogicalOr, m_bool, { integer, same }) : same;
+                }
+                integer = Emit(Op::LogicalAnd, m_bool,
+                               { integer, Emit(Op::INotEqual, m_bool, { bit, m_module.ConstantU(0) }) });
+            }
+        }
+        if (integer)
+            scale = Emit(Op::FMul, m_float,
+                         { scale, Emit(Op::Select, m_float,
+                                       { integer, m_module.ConstantF(255.0f), m_module.ConstantF(1.0f) }) });
+        // A component the fetch constant calls biased (TextureSign 2 in dword
+        // 0) comes back as 2x - 1: CTX1 and DXN normals, and some 8_8_8_8. The
+        // sign goes with the stored component the constant's swizzle names; a
+        // literal nought or one has none.
+        const Id signs = TextureFetchWord(slot, 0), swizzles = TextureFetchWord(slot, 3);
+        const auto bits = [&](Id word, Id shift, uint32_t mask) {
+            return Emit(Op::BitwiseAnd, m_uint,
+                        { Emit(Op::ShiftRightLogical, m_uint, { word, shift }), m_module.ConstantU(mask) });
+        };
         Id components[4];
         for (uint32_t i = 0; i < 4; i++)
-            components[i] = Emit(Op::FMul, m_float, { Component(sampled, i), scale });
+        {
+            const Id from = bits(swizzles, m_module.ConstantU(1 + 3 * i), 7);
+            const Id at = Emit(Op::IAdd, m_uint,
+                               { m_module.ConstantU(2), Emit(Op::IMul, m_uint, { from, m_module.ConstantU(2) }) });
+            const Id stored = Emit(Op::ULessThan, m_bool, { from, m_module.ConstantU(4) });
+            const Id sign = Emit(Op::IEqual, m_bool, { bits(signs, at, 3), m_module.ConstantU(2) });
+            const Id biased = Emit(Op::LogicalAnd, m_bool, { stored, sign });
+            const Id value = Component(sampled, i);
+            const Id twice = Emit(Op::FSub, m_float,
+                                  { Emit(Op::FMul, m_float, { value, m_module.ConstantF(2.0f) }),
+                                    m_module.ConstantF(1.0f) });
+            components[i] = Emit(Op::FMul, m_float,
+                                 { Emit(Op::Select, m_float, { biased, twice, value }), scale });
+        }
         WriteFetchResult(op, components, 4);
         m_relax = false;
     }
@@ -3402,6 +3537,23 @@ namespace
             Module::EmitString(m_module.Debug(), Op::Name, { m_depth }, "depth");
         }
 
+        if (m_type == shader::Type::Vertex && m_result.writesMemory)
+        {
+            const Id zero = m_module.ConstantF(0.0f);
+            const Id none = m_module.Allocate();
+            Module::Emit(m_module.Declarations(), Op::ConstantComposite,
+                         { m_float4, none, zero, zero, zero, zero });
+            const auto variable = [&] {
+                const Id v = m_module.Allocate();
+                Module::Emit(m_module.Code(), Op::Variable,
+                             { m_module.Pointer(StorageClass::Function, m_float4), v,
+                               uint32_t(StorageClass::Function), none });
+                return v;
+            };
+            m_exportAddress = variable();
+            for (Id& data : m_exportData) data = variable();
+        }
+
         EmitSequencerState();
 
         // The record's offset, for every block below. A vertex's index is two
@@ -3777,10 +3929,24 @@ namespace
         // hardware runs on the unbiased alpha.
         if (m_type == shader::Type::Pixel)
         {
-            Id scale = RecordFloat(bindings::kRecordPixel + 2);
-            for (Id colour : m_colours)
+            Id scale0 = RecordFloat(bindings::kRecordPixel + 2);
+            for (uint32_t i = 0; i < 4; i++)
             {
+                const Id colour = m_colours[i];
                 if (!colour) continue;
+                // Target i's own bias above 0: 2^bias made as a float's bits
+                // from its six signed bits (bindings::OutputBiasShift).
+                Id scale = scale0;
+                if (i)
+                {
+                    Id word = RecordWord(bindings::kRecordPixel + 3);
+                    Id top = Emit(Op::ShiftLeftLogical, m_uint, { word, m_module.ConstantU(26 - bindings::OutputBiasShift(i)) });
+                    Id bias = Emit(Op::ShiftRightArithmetic, m_uint, { top, m_module.ConstantU(26) });
+                    scale = Emit(Op::Bitcast, m_float,
+                                 { Emit(Op::IAdd, m_uint,
+                                        { Emit(Op::ShiftLeftLogical, m_uint, { bias, m_module.ConstantU(23) }),
+                                          m_module.ConstantU(0x3F800000) }) });
+                }
                 Id value = Emit(Op::Load, m_float4, { colour });
                 Module::Emit(m_module.Code(), Op::Store,
                              { colour, Emit(Op::VectorTimesScalar, m_float4,
@@ -3801,17 +3967,20 @@ namespace
         {
             Id uint32 = m_module.Int(false);
             Id flag = RecordWord(bindings::kRecordPixel + 3);
-            Id wanted = Emit(Op::INotEqual, m_bool, { flag, m_module.ConstantU(0) });
             Id float3 = m_module.Float3();
             Id bool3 = m_module.Vector(m_module.Bool(), 3);
-            Id wanted3 = Emit(Op::CompositeConstruct, bool3, { wanted, wanted, wanted });
             auto splat = [&](float v) {
                 Id c = m_module.ConstantF(v);
                 return Emit(Op::CompositeConstruct, float3, { c, c, c });
             };
-            for (Id colour : m_colours)
+            for (uint32_t i = 0; i < 4; i++)
             {
+                const Id colour = m_colours[i];
                 if (!colour) continue;
+                Id wanted = Emit(Op::INotEqual, m_bool,
+                                 { Emit(Op::BitwiseAnd, m_uint, { flag, m_module.ConstantU(1u << i) }),
+                                   m_module.ConstantU(0) });
+                Id wanted3 = Emit(Op::CompositeConstruct, bool3, { wanted, wanted, wanted });
                 Id value = Emit(Op::Load, m_float4, { colour });
                 Id rgb = Emit(Op::VectorShuffle, float3, { value, value, 0, 1, 2 });
                 // Saturate first; NClamp puts a NaN at zero rather than leaving
@@ -3917,6 +4086,8 @@ namespace
             Module::Emit(m_module.Code(), Op::Store,
                          { m_position, Emit(Op::CompositeConstruct, m_float4, { term(0), term(1), depth, w }) });
         }
+
+        if (m_type == shader::Type::Vertex && m_result.memoryStream != ~0u) WriteMemoryExports();
 
         // The depth the program exported, in the rasteriser's place.
         if (m_fragDepth)

@@ -65,6 +65,7 @@ namespace
 
 namespace vk::renderer
 {
+    void BeforeConstantLoad(uint32_t, uint32_t) {}
     void Draw(const gpu::RegisterFile& registers, const DrawCall& call)
     {
         g_draws.push_back({ call, std::make_unique<gpu::RegisterFile>(registers) });
@@ -109,7 +110,8 @@ namespace gpu
             return true;
         }
 #if MW2_DIAGNOSTICS
-        void CensusDraw(const RegisterFile&, uint32_t, uint32_t, bool, EdramMode, uint64_t, uint64_t) {}
+        void CensusDraw(const RegisterFile&, uint32_t, uint32_t, bool, EdramMode, uint64_t, uint64_t,
+                        const std::vector<uint32_t>*, const std::vector<uint32_t>*) {}
         void CensusSwap() {}
         bool DumpingTextures() { return false; }
         void DumpBoundTextures(const RegisterFile&) {}

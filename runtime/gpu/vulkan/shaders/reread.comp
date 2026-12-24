@@ -1,0 +1,19 @@
+#version 450
+// A resolve's copy written as the other texel size of the same memory
+// (reread.h), by a table of where each component comes from.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D copy;
+layout(set = 0, binding = 1, rgba8) uniform writeonly image2D reread;
+layout(set = 0, binding = 2) readonly buffer Table { uvec4 from[]; };
+
+void main()
+{
+    ivec2 at = ivec2(gl_GlobalInvocationID.xy), size = imageSize(reread);
+    if (any(greaterThanEqual(at, size))) return;
+    uvec4 entries = from[at.y * size.x + at.x];
+    vec4 value = vec4(0.0);
+    for (int i = 0; i < 4; i++)
+        if (entries[i] != 0xFFFFFFFFu)
+            value[i] = texelFetch(copy, ivec2(entries[i] & 0x3FFFu, entries[i] >> 14 & 0x3FFFu), 0)[entries[i] >> 28];
+    imageStore(reread, at, value);
+}

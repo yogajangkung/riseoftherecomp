@@ -1272,6 +1272,32 @@
 #define T_DATA_AimAssistState     0x82986EA0u
 #define T_AIMASSIST_FOV_SCALE     T_AIM_TURN_RATE_SCALE
 
+#elif defined(ROTTR_TITLE)
+
+// Rise of the Tomb Raider (docs: FASE-2 notes beside this repository). XDK 21256, as Advanced Warfare.
+#define MW2_TITLE_NAME  "Rise of the Tomb Raider"
+#define T_ENTRY_POINT   0x82B00790u          // the XEX header's ENTRY_POINT
+
+// The D3D9 library (XDK 21256): the one caller of VdSwap, and the wait on [[device + 11024] + 4]
+// for (position r4, sequence r5) that gpu::AwaitArenaProgress sleeps through first.
+#define T_D3D_Present          829E8DD0
+#define T_D3D_ArenaWait        829DFF30
+#define T_DEV_PresentInterval  14000u
+#define T_DEV_ProgressBlock    11024u
+
+// The kernel's data imports (the XEX's import records, ordinals 0xAD, 0x59 and 0x193).
+#define T_DATA_TimeStampBundlePtr 0x820006C0u
+#define T_DATA_DebugMonitorPtr    0x8200078Cu
+#define T_DATA_ModuleHandlePtr    0x8200063Cu
+
+// Call of Duty's structures, which this title has not: the code that reads each checks for zero.
+#define T_DATA_DeviceTable        0u
+#define T_DATA_ClientStates       0u
+#define T_CLIENT_STRIDE           0u
+#define T_CLIENT_VALID            0u
+#define T_CLIENT_ORIGIN           0u
+#define T_CLIENT_ANGLES           0u
+
 #elif defined(AW_TITLE)
 
 #define MW2_TITLE_NAME  "AW campaign"
@@ -4176,7 +4202,11 @@
 // service tells copies apart by; and the four letters that mark what this
 // build's copies send each other, so another title's copies on the same
 // network or relay are not heard.
-#if defined(BO2_TITLE)
+#if defined(ROTTR_TITLE)
+#define T_TITLE_ID             0x53510823u
+#define T_NET_TAG              "TR2"
+#define T_NET_NAME             "rottrrecomp"
+#elif defined(BO2_TITLE)
 #define T_TITLE_ID             0x415608C3u
 #define T_NET_TAG              "BO2"
 #define T_NET_NAME             "bo2recomp"
@@ -4407,11 +4437,73 @@
 // build neither in as many runs (GateNextFlip, 9 December 2026): off until
 // each shipped title is measured with it. Off, a draw's path is the
 // published build's. MW2_INDEX_OFFSET=1 or 0 says otherwise for any title.
-#if defined(BO2_TITLE)
+// Rise of the Tomb Raider draws some four rectangle lists and points a frame
+// under offsets of 8 and 16.
+#if defined(BO2_TITLE) || defined(ROTTR_TITLE)
 #define T_INDEX_OFFSET         1
 #endif
 #ifndef T_INDEX_OFFSET
 #define T_INDEX_OFFSET         0
+#endif
+// Whether a shader's multiply gives nought for nought times anything, infinity
+// and NaN included, as the console's does (and Xenia has it): 1 or 0, which a
+// title says in its own block; MW2_ZERO_TIMES=1 or 0 says otherwise. Rise of
+// the Tomb Raider's export of constants divides by sums that are nought, and
+// every element it wrote was NaN without it.
+#if defined(ROTTR_TITLE)
+#define T_ZERO_TIMES           1
+#endif
+#ifndef T_ZERO_TIMES
+#define T_ZERO_TIMES           0
+#endif
+// Whether D3D9's pixel centres at whole window coordinates (PA_SU_VTX_CNTL
+// bit 0 clear) are honoured: the viewport moves half a pixel, as Xenia moves
+// it. 1 or 0, which a title says in its own block; MW2_HALF_PIXEL=1 or 0 says
+// otherwise. Without it a rectangle laid out for those centres misses its
+// last column and row.
+#if defined(ROTTR_TITLE)
+#define T_HALF_PIXEL           1
+#endif
+#ifndef T_HALF_PIXEL
+#define T_HALF_PIXEL           0
+#endif
+// Whether the title clears colour alone by the pair of rectangles others clear
+// colour and depth by (the columns left over at the surface's own count, the
+// rest at 4x and half the pitch): 1 or 0. Rise of the Tomb Raider's lights,
+// half-size scene and smoke are cleared so; the wide half went into an image
+// of its own and the smoke whitened the screen.
+#if defined(ROTTR_TITLE)
+#define T_COLOUR_CLEARS        1
+#endif
+// Whether the title fetches a k_8 resolve as k_8_8_8_8 a quarter as wide and
+// the other way (gpu/vulkan/reread.h): 1 or 0. Rise of the Tomb Raider's
+// ambient occlusion is blurred so.
+#if defined(ROTTR_TITLE)
+#define T_RESOLVES_REREAD      1
+#endif
+#ifndef T_RESOLVES_REREAD
+#define T_RESOLVES_REREAD      0
+#endif
+// Whether an 8_8_8_8_GAMMA surface is kept linear, in 16 bits, as the console
+// blends into one: 1 or 0 (the curve written by the pixel shader, and blended
+// as it is). Rise of the Tomb Raider adds up its lights in one: summed on the
+// curve they came out twice as red as blue.
+#if defined(ROTTR_TITLE)
+#define T_GAMMA_LINEAR         1
+#else
+#define T_GAMMA_LINEAR         0
+#endif
+// Whether a fetch constant's integer bit is honoured (what an 8-bit texel holds
+// comes back as 0 to 255, not 0 to 1): 1 or 0. Rise of the Tomb Raider's
+// ambient occlusion blur looks up texel coordinates so.
+#if defined(ROTTR_TITLE)
+#define T_INTEGER_FETCHES      1
+#endif
+#ifndef T_INTEGER_FETCHES
+#define T_INTEGER_FETCHES      0
+#endif
+#ifndef T_COLOUR_CLEARS
+#define T_COLOUR_CLEARS        0
 #endif
 
 // How long a job worker with nothing to take keeps going round its queues

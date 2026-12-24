@@ -454,6 +454,11 @@ void kernel::UpdateTimeStampBundle()
 
 uint32_t kernel::PhysicalHighWater() { return g_phys.HighWater(); }
 
+// The end of the highest address FromPhysical answered in the physical window
+// past both arenas' marks, for the recorder, which else stops at the mark.
+static std::atomic<uint32_t> g_physicalReached{ 0 };
+uint32_t kernel::PhysicalReached() { return g_physicalReached.load(std::memory_order_relaxed); }
+
 // A recorded command stream's (gpu/stream.h).
 namespace
 {
@@ -550,6 +555,20 @@ uint32_t kernel::FromPhysical(uint32_t phys)
         if (const auto resolved = g_heapResolved.load(std::memory_order_relaxed)) resolved(cached);
         return cached;
     }
+
+#ifdef ROTTR_TITLE
+    // Past everything the general heap ever handed out, the title means the
+    // physical window: it builds vertex data there through an 0xA0000000
+    // pointer, at addresses above both arenas' marks.
+    if (mightBeArena && cached >= g_heap.HighWater())
+    {
+        // shortcut: a mebibyte past the address stands for the buffer there.
+        const uint32_t end = uint32_t(std::min<uint64_t>(uint64_t(arena) + 0x100000, guest::kPhysicalEnd));
+        uint32_t reached = g_physicalReached.load(std::memory_order_relaxed);
+        while (end > reached && !g_physicalReached.compare_exchange_weak(reached, end)) {}
+        return arena;
+    }
+#endif
 
     // Nothing live either side: the answer this gave before. An address can
     // be named before the title allocates it, so it is better to answer than

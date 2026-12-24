@@ -439,7 +439,8 @@ void gpu::stream::BeforeBatch(uint32_t base, uint32_t readIndex, uint32_t mask, 
     }
     // The bank as far as the title has allocated it: what this batch reads
     // of it was allocated before the batch was handed over.
-    r.ranges[2].bytes = (kernel::PhysicalHighWater() - guest::kPhysicalBase + kPage - 1) & ~(kPage - 1);
+    r.ranges[2].bytes = (std::max(kernel::PhysicalHighWater(), kernel::PhysicalReached()) -
+                         guest::kPhysicalBase + kPage - 1) & ~(kPage - 1);
     for (Range& range : r.ranges) Look(range);
     if (first)
     {

@@ -1,0 +1,20 @@
+#version 450
+// An 8_8_8_8 surface's picture as its gamma form's image holds it, linear
+// (T_GAMMA_LINEAR), or back: the four pieces of pwl_gamma.h.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D from;
+layout(set = 0, binding = 1, rgba16f) uniform writeonly image2D into;
+layout(set = 0, binding = 2) readonly buffer Table { uint linear; };   // to linear, or from it
+
+void main()
+{
+    ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(at, imageSize(into)))) return;
+    vec4 value = clamp(texelFetch(from, at, 0), 0.0, 1.0);
+    // Where a piece is not the one, it is under the one that is or over it.
+    vec3 s = value.rgb * 255.0, l = value.rgb * 1023.0;
+    vec3 colour = linear != 0
+        ? max(max(s, (s - 32.0) * 2.0), max((s - 64.0) * 4.0, (s - 128.0) * 8.0)) / 1023.0
+        : min(min(l, l / 2.0 + 32.0), min(l / 4.0 + 64.0, l / 8.0 + 128.0)) / 255.0;
+    imageStore(into, at, vec4(colour, value.a));
+}

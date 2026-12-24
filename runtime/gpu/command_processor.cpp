@@ -591,7 +591,7 @@ namespace
 
         const uint32_t primitive = draw.PrimitiveType();
         const gpu::EdramMode mode = gpu::EdramMode(g.registers[gpu::RB_MODECONTROL] & 0x7);
-        CensusDraw(g.registers, primitive, draw.IndexCount(), indexed, mode, g.shaderHash[0], g.shaderHash[1]);
+        CensusDraw(g.registers, primitive, draw.IndexCount(), indexed, mode, g.shaderHash[0], g.shaderHash[1], g.shader[0], g.shader[1]);
         if (imagepool::CopiesWaiting())
             imagepool::AtDraw(g.registers[gpu::kConstantBaseAlu], g.shaderHash[0]);
         if (DumpingTextures()) DumpBoundTextures(g.registers);
@@ -1047,6 +1047,7 @@ namespace
             const uint32_t kind  = (offsetType >> 16) & 0xFF;
             const uint32_t va = kernel::FromPhysical(address);
             if (kind >= 5 || !va || !sizeDwords) break;
+            vk::renderer::BeforeConstantLoad(address, sizeDwords * 4);
             const uint32_t first = kConstantWindows[kind] + index;
             if (first + sizeDwords > gpu::kRegisterCount)
             {

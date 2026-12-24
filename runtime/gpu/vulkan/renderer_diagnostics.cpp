@@ -177,6 +177,7 @@ namespace vk::renderer::detail
         switch (format)
         {
         case VK_FORMAT_R16G16B16A16_SFLOAT: case VK_FORMAT_R16G16B16A16_SNORM:
+        case VK_FORMAT_R16G16B16A16_UNORM:
         case VK_FORMAT_R32G32_SFLOAT:
             return 8;
         default:
@@ -221,6 +222,18 @@ namespace vk::renderer::detail
                 uint16_t half[4];
                 std::memcpy(half, texels + i * 8, 8);
                 for (int c = 0; c < 3; c++) put(i, c, HalfAsFloat(half[c]));
+            }
+            else if (format == VK_FORMAT_R16G16B16A16_UNORM)
+            {
+                uint16_t unorm[4];
+                std::memcpy(unorm, texels + i * 8, 8);
+                for (int c = 0; c < 3; c++) put(i, c, float(unorm[c]) / 65535.0f);
+            }
+            else if (format == VK_FORMAT_R16G16B16A16_SNORM)
+            {
+                int16_t snorm[4];
+                std::memcpy(snorm, texels + i * 8, 8);
+                for (int c = 0; c < 3; c++) put(i, c, std::max(-1.0f, float(snorm[c]) / 32767.0f));
             }
             else if (format == VK_FORMAT_R32_SFLOAT)
             {
@@ -1145,6 +1158,10 @@ void vk::renderer::Report()
              (unsigned long long)g.segments,
              (unsigned long long)(g.segments - g.streamWriteSegments),
              (unsigned long long)g.completions, (unsigned long long)g.streamWriteSegments);
+    if (g.exportWaits)
+        LOGI("renderer: %llu waits for the GPU at a constant load from a memory export (%llu us each,"
+             " timed under MW2_TIME_RENDER)",
+             (unsigned long long)g.exportWaits, (unsigned long long)(g.exportNanoseconds / g.exportWaits / 1000));
     vk::record::Report();
     if (g.prewarmWanted)
         LOGI("renderer: %u of %u pipelines were ready before the first draw (%llu us)",
@@ -1160,7 +1177,7 @@ void vk::renderer::Report()
         LOGI("renderer: %llu resolve destination images made (each after the first costs"
              " a device wait)", (unsigned long long)g.resolveImagesMade);
     if (g.luminanceWrites)
-        LOGI("renderer: the scene's luminance was written back %llu times, %.1f frames after its"
+        LOGI("renderer: resolves the title's processor reads were written back %llu times, %.1f frames after the"
              " resolve on average, with no wait",
              (unsigned long long)g.luminanceWrites,
              double(g.luminanceFramesLate) / double(g.luminanceWrites));

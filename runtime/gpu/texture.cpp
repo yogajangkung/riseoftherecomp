@@ -341,19 +341,16 @@ namespace
         }
     }
 
-    // DXT3A is the alpha block of DXT2/3: sixteen explicit four-bit values, not
-    // the two endpoints and interpolated indices of BC4. The two are both eight
-    // bytes a block, so reading one as the other is not caught by any size check
-    // -- it just decodes to plausible nonsense. MW2 stores the world's light map
-    // in it, which is why the static geometry was lit by noise. Follows Xenia,
-    // which gives k_DXT3A a load shader of its own into R8 (BSD-3).
-    void ExpandDxt3a(gpu::TextureData& out)
+    // Eight-byte blocks of 4x4 with no host format, unpacked into `texel` bytes
+    // a texel: `decode(block, i, to)` writes texel i of a block.
+    template<class Decode>
+    void ExpandBlocks(gpu::TextureData& out, uint32_t texel, Decode decode)
     {
         std::vector<uint8_t> flat;
         for (gpu::TextureData::Level& level : out.levels)
         {
             const size_t at = (flat.size() + 15) & ~size_t(15);
-            const size_t size = size_t(level.width) * level.height * level.layers;
+            const size_t size = size_t(level.width) * level.height * level.layers * texel;
             flat.resize(at + size, 0);
             for (uint32_t layer = 0; layer < level.layers; layer++)
                 for (uint32_t by = 0; by < level.blocksHigh; by++)
@@ -366,9 +363,8 @@ namespace
                             const uint32_t x = (bx << 2) + (i & 3);
                             const uint32_t y = (by << 2) + (i >> 2);
                             if (x >= level.width || y >= level.height) continue;
-                            const uint32_t nibble = (block[i >> 1] >> ((i & 1) * 4)) & 0xF;
-                            flat[at + (size_t(layer) * level.height + y) * level.width + x] =
-                                uint8_t(nibble * 17);   // 0..15 over 0..255
+                            decode(block, i, flat.data() + at +
+                                ((size_t(layer) * level.height + y) * level.width + x) * texel);
                         }
                     }
             level.offset = at;
@@ -379,8 +375,21 @@ namespace
         out.bytes = std::move(flat);
         out.blocksWide = out.width;
         out.blocksHigh = out.height;
-        out.bytesPerBlock = 1;
+        out.bytesPerBlock = texel;
         out.expanded = true;
+    }
+
+    // DXT3A is the alpha block of DXT2/3: sixteen explicit four-bit values, not
+    // the two endpoints and interpolated indices of BC4. The two are both eight
+    // bytes a block, so reading one as the other is not caught by any size check
+    // -- it just decodes to plausible nonsense. MW2 stores the world's light map
+    // in it, which is why the static geometry was lit by noise. Follows Xenia,
+    // which gives k_DXT3A a load shader of its own into R8 (BSD-3).
+    void ExpandDxt3a(gpu::TextureData& out)
+    {
+        ExpandBlocks(out, 1, [](const uint8_t* block, uint32_t i, uint8_t* to) {
+            *to = uint8_t(((block[i >> 1] >> ((i & 1) * 4)) & 0xF) * 17);   // 0..15 over 0..255
+        });
     }
 }
 
@@ -554,6 +563,7 @@ gpu::TextureData gpu::ReadTexture(const TextureFetch& fetch, const uint8_t* base
     if (bytesPerBlock >= unit) SwapEndian(out.bytes.data(), out.bytes.size(), endian);
 
     if (fetch.Format() == 58 && out.bytesPerBlock == 8) ExpandDxt3a(out);
+    if (fetch.Format() == 60 && out.bytesPerBlock == 8) ExpandBlocks(out, 2, gpu::Ctx1Texel);
 
     out.ok = true;
     return out;
@@ -753,14 +763,15 @@ bool gpu::DecodeToRgba(const TextureData& data, uint32_t format,
     // Every layer, one under another.
     const uint32_t rows = l.height * l.layers;
     rgba.assign(size_t(l.width) * rows * 4, 0);
-    // DXT3A arrives unpacked to one byte a texel (see ReadTexture).
-    if (data.expanded && data.bytesPerBlock == 1)
+    // DXT3A arrives unpacked to one byte a texel and CTX1 to two (see ReadTexture).
+    if (data.expanded)
     {
-        for (size_t i = 0; i < size_t(l.width) * rows && i < l.size; i++)
+        const uint32_t texel = data.bytesPerBlock;
+        for (size_t i = 0; i < size_t(l.width) * rows && i * texel < l.size; i++)
         {
-            const uint8_t v = bytes[i];
             uint8_t* p = rgba.data() + i * 4;
-            p[0] = p[1] = p[2] = v;
+            p[0] = bytes[i * texel];
+            p[1] = p[2] = bytes[i * texel + texel - 1];
             p[3] = 255;
         }
         return true;

@@ -102,11 +102,16 @@ namespace shader
         // `if` so. For the renderer's count of the draws they are in.
         uint32_t unwrittenActs = 0;
         bool writesMemory = false;          // uses the memory export path
+        bool writesPointSize = false;       // exported, and dropped
         uint32_t instructionCount = 0;
         // Exports the hardware has no output for, dropped rather than failed.
         uint32_t droppedExports = 0;
         // Writes to guest memory, dropped for want of anywhere to put them.
         uint32_t droppedMemoryExports = 0;
+        // A vertex program's memory export: the float constant eA is made
+        // from (the stream's address), and how many eM it writes.
+        uint32_t memoryStream = ~0u;
+        uint32_t memoryElements = 0;
         // Arena loads emitted, by kind: exact for a straight-line program,
         // which runs each once; a pixel program's constants in a uniform
         // block are not among them.

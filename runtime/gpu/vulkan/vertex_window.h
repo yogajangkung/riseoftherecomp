@@ -40,6 +40,14 @@ namespace vk::vertex_window
         return false;
     }
 
+    // A quad list is drawn as a triangle list, `0 1 2 0 2 3` a quad: the
+    // index of the quad list that the `at`th index of the triangles stands for.
+    constexpr uint32_t QuadCorner(uint32_t at)
+    {
+        constexpr uint32_t corners[6] = { 0, 1, 2, 0, 2, 3 };
+        return at / 6 * 4 + corners[at % 6];
+    }
+
     // The dwords of a vertex buffer a draw reads through one fetch constant:
     // `first` dwords into the buffer, `words` of them; none where the draw
     // starts past the buffer's end.
@@ -71,6 +79,20 @@ namespace vk::vertex_window
         const uint64_t from = uint64_t(lowest) * stride;
         if (from >= declared) return {};
         return { uint32_t(from), uint32_t(std::min<uint64_t>(uint64_t(given) * stride, declared - from)) };
+    }
+
+    // Which of a rectangle's three corners is its right angle: the one across
+    // from the longest side. 1 (Call of Duty's order) when nothing says
+    // otherwise, as when the three are one value or not numbers.
+    constexpr uint32_t RightAngle(const float (&x)[3], const float (&y)[3])
+    {
+        const auto side = [&](uint32_t a, uint32_t b) {
+            return (x[a] - x[b]) * (x[a] - x[b]) + (y[a] - y[b]) * (y[a] - y[b]);
+        };
+        const float across0 = side(1, 2), across1 = side(2, 0), across2 = side(0, 1);
+        if (across0 > across1 && across0 > across2) return 0;
+        if (across2 > across1 && across2 > across0) return 2;
+        return 1;
     }
 
     // The copy's byte address is biased back to where vertex zero would be.

@@ -140,7 +140,9 @@ PPC_FUNC(__imp__NtAllocateVirtualMemory)
     // of a reservation that does not end on 64 KB.
     // So this is the kernel's answer made the console's, not a way round the
     // title. The other titles keep the 4 KB they were tested with.
-#if defined(BO3_TITLE) || defined(BO1_TITLE)
+    // Rise of the Tomb Raider's console heap does the same: MW2_RESERVE_GUARD saw it write past the end of its
+    // 64 KB reservations (from 822AA7CC), and at 4 KB a neighbouring heap's free list was zeroed.
+#if defined(BO3_TITLE) || defined(BO1_TITLE) || defined(ROTTR_TITLE)
     constexpr uint32_t kGranularity = 0x10000;
 #else
     constexpr uint32_t kGranularity = 0x1000;
@@ -154,7 +156,7 @@ PPC_FUNC(__imp__NtAllocateVirtualMemory)
 #else
     uint32_t addr = kernel::AllocateGuest(guarded ? size + kGuardBytes : size, granularity);
 #endif
-    if (!addr) { LOGW("NtAllocateVirtualMemory: out of guest heap (%u bytes)", size); ctx.r3.u64 = X_STATUS_NO_MEMORY; return; }
+    if (!addr) { LOGW("NtAllocateVirtualMemory: out of guest heap (%u bytes, type %08X, called from %08X)", size, type, uint32_t(ctx.lr)); ctx.r3.u64 = X_STATUS_NO_MEMORY; return; }
     if (guarded) { CheckGuards(); GuardReservation(addr, size, type, uint32_t(ctx.lr)); }
 
     *basePtr = addr;

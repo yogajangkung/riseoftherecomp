@@ -70,6 +70,12 @@ namespace vk::bindings
     // sampler's index ends below it. Only a program built to look for it in
     // that slot is given it (ReadBackProgram).
     constexpr uint32_t kHandlePiecewise = 1u << 31;
+    // Three bits below that, in a pixel's slot where it is a word and not a
+    // texel: how many powers of two a resolve's copy is to be divided by
+    // (Resolved::exponent).
+    // shortcut: 0 to 7 and no multiplying; more needs a word of its own.
+    constexpr uint32_t kHandleDivideShift = 28, kHandleDivideMost = 7;
+    static_assert(kSamplerCount << kHandleImageBits == 1u << kHandleDivideShift);
     // A surface a title draws as 8_8_8_8_GAMMA holds the console's
     // piecewise-linear curve (the pixel shader writes it), and the title reads
     // its copy back through a fetch that says `gamma`, which the console
@@ -136,6 +142,10 @@ namespace vk::bindings
     // coordinates is drawn with where the title has clipping off: the name
     // of the program as the title loads it, changed likewise.
     constexpr uint64_t UnclippedProgram(uint64_t name) { return name ^ 0x554E'434C'0000'0000ull; }
+    // A vertex program that fetches no vertex data, drawn as a rectangle list:
+    // the same module, its pipelines with the geometry shader that makes the
+    // fourth corner.
+    constexpr uint64_t RectangleProgram(uint64_t name) { return name ^ 0x5245'4354'0000'0000ull; }
     // A pixel program built with the generated parameter in temporary `reg`
     // (shader::Translate's `paramGen`): the pixel's place on the title's
     // surface and the kind of primitive it is of, which the console puts
@@ -269,6 +279,12 @@ namespace vk::bindings
     // words too: where the pixel shaders read the arena as texels
     // (shader::PixelArena::Texels) a pixel fetches the four as one.
     constexpr uint32_t kRecordPixel = 12;
+    // The last of those four words: bit i, colour target i is the gamma form;
+    // and the exponent bias of target i above 0, six signed bits from here.
+    constexpr uint32_t OutputBiasShift(uint32_t target) { return 2 + 6 * target; }
+    // As the pixel program takes it out: up to the top, then back down signed.
+    static_assert(int32_t(uint32_t(-3 & 0x3F) << OutputBiasShift(1) << (26 - OutputBiasShift(1))) >> 26 == -3 &&
+                  int32_t(uint32_t(31) << OutputBiasShift(3) << (26 - OutputBiasShift(3))) >> 26 == 31);
     // Both, read only by shaders built for render targets larger than the
     // title's (MW2_SCALE, MW2_SHADOW_SCALE): { uint frame copies, uint shadow
     // copies, float frame factor, float shadow factor }. A bit per texture
@@ -294,7 +310,7 @@ namespace vk::bindings
     //       the fetch constant's LOD bias as a float, in whose low
     //       kTexelExponentBits (nought in any bias: it is a whole number of
     //       32nds under 16) is the constant's exponent adjust plus
-    //       kTexelExponentBias,
+    //       kTexelExponentBias, and above it the constant's integer bit,
     //       float2 one over the width and the height of level 0 as the
     //       title sized it }
     //
@@ -303,6 +319,18 @@ namespace vk::bindings
     // two dwords of the fetch constant and asked the image its size. The
     // vertex shader's words come after the most texels there can be.
     constexpr uint32_t kRecordPixelTexels = kRecordTextures;
+    // k_8, k_8_8_8_8 and k_8_8, whose texels a fetch constant with its integer
+    // bit set (T_INTEGER_FETCHES) wants as 0 to 255. Float formats have the
+    // bit set too, and it says nothing there.
+    // shortcut: a 16-bit format is not scaled; it needs a most of its own.
+    constexpr uint32_t kEightBitFormats[] = { 2, 6, 10 };
+    constexpr bool IntegerFetch(uint32_t format, uint32_t word3)
+    {
+        for (const uint32_t eight : kEightBitFormats)
+            if (format == eight) return word3 & 1;
+        return false;
+    }
+    static_assert(IntegerFetch(10, 0x401) && !IntegerFetch(32, 0x401) && !IntegerFetch(6, 0xC14));
     constexpr uint32_t kTexelExponentBits = 6;
     constexpr uint32_t kTexelExponentBias = 32;
     constexpr uint32_t kRecordTexelVertexTextures = kRecordPixelTexels + 2 * 4 * kTextureSlots;

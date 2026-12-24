@@ -36,10 +36,11 @@ int vk::formats::VulkanFormatFor(uint32_t format)
     // DXT3A is unpacked to one byte a texel by ReadTexture; only DXT5A is BC4.
     case 58:                  return VK_FORMAT_R8_UNORM;
     case 59:                  return VK_FORMAT_BC4_UNORM_BLOCK;       // DXT5A
+    // CTX1 has two channels a block in a layout no BC format matches:
+    // ReadTexture unpacks it too.
+    case 60:                  return VK_FORMAT_R8G8_UNORM;
     // DXT3A_AS_1_1_1_1 (61) is explicit four-bit values like DXT3A, each read
     // as four one-bit channels; not BC4, and not used by MW2.
-    // CTX1 (60) stores two 8-bit channels the way DXN stores one pair, but not in
-    // a layout any BC format matches; it would have to be expanded first.
     default:                  return VK_FORMAT_UNDEFINED;
     }
 }

@@ -23,6 +23,7 @@
 #include "../title.h"
 
 #include <algorithm>
+#include <thread>
 #include <array>
 #include <cstring>
 #include <cstdio>
@@ -132,6 +133,15 @@ void kernel::CompleteOverlapped(uint32_t address, uint32_t result)
     CompleteOverlappedEx(address, result, result, 0);
 }
 
+void kernel::CompleteOverlappedLater(uint32_t address, uint32_t result, uint32_t extendedError, uint32_t length)
+{
+    GuestPtr<XOverlapped>(address)->result = X_ERROR_IO_PENDING;
+    std::thread([=] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        CompleteOverlappedEx(address, result, extendedError, length);
+    }).detach();
+}
+
 void kernel::CompleteOverlappedEx(uint32_t address, uint32_t result, uint32_t extendedError,
                                   uint32_t length)
 {
@@ -215,6 +225,11 @@ PPC_FUNC(__imp__XamNotifyCreateListener)
     // type and measures its line when it hears it.
     if (online::Live() && (listener->areas & kAreaLive))
         listener->waiting.emplace_back(XN_LIVE_CONNECTIONCHANGED, X_ONLINE_S_LOGON_CONNECTION_ESTABLISHED);
+#if defined(ROTTR_TITLE)
+    // The console tells a new listener who is signed in. This title fills in its
+    // player only on hearing it, and waits after Press Start until it has.
+    if (listener->areas & AreaOf(kSignInChangedNotice)) listener->waiting.emplace_back(kSignInChangedNotice, 1);
+#endif
     {
         std::lock_guard g(g_listenersLock);
         std::erase_if(g_listeners, [](const auto& weak) { return weak.expired(); });
@@ -357,6 +372,19 @@ PPC_FUNC(__imp__XamUserCheckPrivilege)
     }
     ctx.r3.u64 = local ? kNotLoggedOn : X_ERROR_SUCCESS;
 }
+
+#if defined(ROTTR_TITLE)
+// (user, ageGroupOut, overlapped). An adult's profile. The title makes its
+// profile only once this has been answered, and takes only "pending" for a start.
+PPC_FUNC(__imp__XamUserGetAgeGroup)
+{
+    constexpr uint32_t kAdult = 2;
+    if (auto* group = GuestPtr<be32>(ctx.r4.u32)) *group = kAdult;
+    if (!ctx.r5.u32) { ctx.r3.u64 = X_ERROR_SUCCESS; return; }
+    CompleteOverlappedLater(ctx.r5.u32, X_ERROR_SUCCESS, X_ERROR_SUCCESS, 0);
+    ctx.r3.u64 = X_ERROR_IO_PENDING;
+}
+#endif
 
 PPC_FUNC(__imp__XamUserAreUsersFriends)
 {
@@ -1769,6 +1797,7 @@ namespace
         bool offers = false;         // XMarketplaceCreateOfferEnumerator's
         bool listed = false;         // its one server was handed out
         bool downloaded = false;     // XContentCreateEnumerator's, for downloadable content
+        bool saved = false;        // lists the packages the title has saved
         size_t next = 0;             // the first package it has not handed out
         // Call of Duty 4's multiplayer, signed in and told Live has no
         // title server, asks again every frame: with each enumerator's work
@@ -1847,7 +1876,12 @@ PPC_FUNC(__imp__XamContentCreateEnumerator)
     constexpr uint32_t kMarketplaceContent = 2;
     const uint32_t handle = NewEnumerator(0);
     if (auto enumerator = LookupHandleAs<Enumerator>(handle))
+    {
         enumerator->downloaded = ctx.r5.u32 == kMarketplaceContent;
+#if defined(ROTTR_TITLE)
+        enumerator->saved = ctx.r5.u32 == 1;   // it finds the player's saves by asking for the list
+#endif
+    }
     if (auto* size = GuestPtr<be32>(ctx.r8.u32)) *size = ctx.r7.u32 * kXContentDataSize;
     if (auto* out = GuestPtr<be32>(ctx.r9.u32)) *out = handle;
     ctx.r3.u64 = handle ? X_ERROR_SUCCESS : X_ERROR_NOT_ENOUGH_MEMORY;
@@ -1874,8 +1908,16 @@ PPC_FUNC(__imp__XamEnumerate)
         if (count && (count + 1) * kXContentDataSize <= ctx.r6.u32)
             std::memset(GuestPtr<uint8_t>(ctx.r5.u32 + count * kXContentDataSize), 0, kXContentDataSize);
     }
+    if (enumerator->saved) count = kernel::ListSavedContent(ctx.r5.u32, ctx.r6.u32, enumerator->next);
     if (const uint32_t overlapped = ctx.r8.u32)
     {
+#if defined(ROTTR_TITLE)
+        // Refused at once, it drops the list's callback, and Press Start leads nowhere.
+        if (count) CompleteOverlappedLater(overlapped, X_ERROR_SUCCESS, X_ERROR_SUCCESS, count);
+        else CompleteOverlappedLater(overlapped, kFunctionFailed, 0x80070000 | X_ERROR_NO_MORE_FILES, 0);
+        ctx.r3.u64 = X_ERROR_IO_PENDING;
+        return;
+#endif
         if (count || enumerator->offers) CompleteOverlappedEx(overlapped, X_ERROR_SUCCESS, X_ERROR_SUCCESS, count);
         else CompleteOverlappedEx(overlapped, kFunctionFailed, 0x80070000 | X_ERROR_NO_MORE_FILES, 0);
         ctx.r3.u64 = X_ERROR_IO_PENDING;

@@ -63,6 +63,7 @@ SECTIONS = title.code(img)
 
 text = open(title.TABLES).read()
 known = {int(x, 16) for x in re.findall(r"^    0x([0-9A-F]+),$", text, re.M)}
+bases = [int(x, 16) for x in re.findall(r"base = 0x([0-9A-F]+)", text)]
 added = []
 for bctr in (a for TVA, TSZ in SECTIONS for a in range(TVA + 12, TVA + TSZ - 8, 4)):
     if w(bctr) != 0x4E800420: continue
@@ -71,7 +72,8 @@ for bctr in (a for TVA, TSZ in SECTIONS for a in range(TVA + 12, TVA + TSZ - 8, 
     # A case is an instruction of the same function: within 16 KB of the dispatch.
     while at < TVA + TSZ and TVA <= w(at) < TVA + TSZ and w(at) % 4 == 0 and abs(w(at) - bctr) < 0x4000:
         labels.append(w(at)); at += 4
-    if len(labels) < 2 or set(labels) <= known: continue
+    # Two dispatches can share a set of cases: the labels being known says nothing unless this one has a table.
+    if len(labels) < 2 or (set(labels) <= known and any(bctr - 0x40 <= base < bctr for base in bases)): continue
     index, load, move = w(bctr - 12), w(bctr - 8), w(bctr - 4)
     start = bctr - 12
     if (index & 0xFFFF0000) == 0x398C0000:          # addi r12,r12,N: the index is one further back
@@ -80,7 +82,8 @@ for bctr in (a for TVA, TSZ in SECTIONS for a in range(TVA + 12, TVA + TSZ - 8, 
         raise SystemExit(f"an unknown dispatch before the table at {bctr + 4:08X}: {index:08X} {load:08X} {move:08X}")
     # The cases follow the table, at once or after a few instructions no case
     # names (what an index past the table's end runs into).
-    if min(labels) < at:
+    # A case before the dispatch is a loop's; one inside the words just read means they ran into the code.
+    if any(bctr < label < at for label in labels):
         raise SystemExit(f"the table at {bctr + 4:08X} runs into its own cases ({min(labels):08X} before {at:08X})")
     added.append((start, (index >> 21) & 31, labels))
 

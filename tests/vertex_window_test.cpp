@@ -140,6 +140,24 @@ int main()
                              5, 5, 1u << 20, 0);
     }
 
+    // ---- the right angle of a rectangle list's three corners ----------------
+    {
+        const float x1[3] = { -0.5f, 7.5f, 7.5f }, y1[3] = { -0.5f, -0.5f, 15.5f };
+        Check(RightAngle(x1, y1) == 1, "right angle second");
+        const float x0[3] = { -1, 1, -1 }, y0[3] = { 1, 1, -1 };
+        Check(RightAngle(x0, y0) == 0, "right angle first (Rise of the Tomb Raider's passes)");
+        const float x2[3] = { 0, 1, 1 }, y2[3] = { 0, 1, 0 };
+        Check(RightAngle(x2, y2) == 2, "right angle third");
+        const float same[3] = { 3, 3, 3 };
+        Check(RightAngle(same, same) == 1, "no shape: left as it is");
+    }
+
+    // ---- a quad list as triangles ----
+    {
+        const uint32_t want[12] = { 0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7 };
+        for (uint32_t i = 0; i < 12; i++) Check(QuadCorner(i) == want[i], "two quads, two triangles each");
+    }
+
     if (g_failures)
     {
         std::printf("%d failure(s)\n", g_failures);

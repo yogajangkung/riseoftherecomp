@@ -394,7 +394,7 @@ void PpcLvehx(PPCVRegister& d, PPCRegister& b)
 }
 #endif
 
-#elif defined(AW_TITLE) || defined(BO3_TITLE) || defined(BO1_TITLE)
+#elif defined(AW_TITLE) || defined(BO3_TITLE) || defined(BO1_TITLE) || defined(ROTTR_TITLE)
 // (Black Ops uses three of them: lvehx, bdnzt and vaddsws; config/BO1.toml.)
 // Advanced Warfare, and Black Ops III with six more (at the end): twelve instructions, most of them integer AltiVec
 // (config/AW.toml lists how many of each; tools/extra_instructions.py wrote
@@ -522,7 +522,20 @@ bool PpcBdnzt_eq(PPCRegister& ctr, PPCCRRegister& cr)
     return ctr.u32 != 0 && cr.eq;
 }
 
-#if defined(BO3_TITLE)
+#if defined(ROTTR_TITLE)
+// Rise of the Tomb Raider: the two packs with three registers, as the general set has them.
+void PpcVpkuhus(PPCVRegister& d, PPCVRegister& a, PPCVRegister& b)
+{
+    const simde__m128i limit = simde_mm_set1_epi16(0xFF);
+    Store(d, simde_mm_packus_epi16(simde_mm_min_epu16(Load(b), limit), simde_mm_min_epu16(Load(a), limit)));
+}
+void PpcVpkuwus(PPCVRegister& d, PPCVRegister& a, PPCVRegister& b)
+{
+    const simde__m128i limit = simde_mm_set1_epi32(0xFFFF);
+    Store(d, simde_mm_packus_epi32(simde_mm_min_epu32(Load(b), limit), simde_mm_min_epu32(Load(a), limit)));
+}
+#endif
+#if defined(BO3_TITLE) || defined(ROTTR_TITLE)
 // Black Ops III (config/BO3.toml, config/BO3ZM.toml): the instructions above
 // in forms Advanced Warfare does not have, and eight instructions more.
 

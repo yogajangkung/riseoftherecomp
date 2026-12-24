@@ -17,6 +17,7 @@
 #include "../../said_once.h"
 #include "../../title_pulse.h"
 #include "pipeline.h"
+#include "shaders/rect_shaders.inc"
 
 #include <bit>
 #include <chrono>
@@ -116,9 +117,8 @@ namespace vk::renderer::detail
             key.depthFormat = recorded.depthFormat;
             key.topology = recorded.topology;
             key.blendControl = recorded.blendControl;
-            // One colour target, so four bits of the mask: a list recorded
-            // before the key was cut to them names the same pipelines.
-            key.colourMask = recorded.colourMask & 0xF;
+            key.colourMask = recorded.colourMask;
+            key.extra = recorded.extra;
             key.samples = recorded.samples;
             if (vk::pipeline::LegacyMode())
             {
@@ -202,7 +202,9 @@ namespace vk::renderer::detail
         uint32_t readBack = 0, paramGen = shader::kNoParamGen;
         bool untested = false;
         const uint64_t program = vk::renderer::ShaderHash(code, words);
-        const bool unclipped = type == shader::Type::Vertex && hash == bindings::UnclippedProgram(program);
+        const uint64_t both = bindings::RectangleProgram(bindings::UnclippedProgram(program));
+        const bool unclipped = type == shader::Type::Vertex && (hash == bindings::UnclippedProgram(program) || hash == both);
+        const bool rectangles = type == shader::Type::Vertex && (hash == bindings::RectangleProgram(program) || hash == both);
         if (type == shader::Type::Pixel)
         {
             // A name of the program with the alpha test, or of the one
@@ -220,7 +222,7 @@ namespace vk::renderer::detail
             if (!known) { readBack = 0; untested = false; }
         }
         Shader entry;
-        if (readBack || untested || unclipped || paramGen != shader::kNoParamGen || !TakePrepared(hash, entry))
+        if (readBack || untested || unclipped || rectangles || paramGen != shader::kNoParamGen || !TakePrepared(hash, entry))
         {
             stutters::Timed timed(stutters::kShaders);
             const auto translateStart = std::chrono::steady_clock::now();
@@ -231,6 +233,7 @@ namespace vk::renderer::detail
             report::Add(report::kShader, took);
             g.shadersBuiltAtDraw++;
         }
+        entry.rectangles = rectangles;
         const bool ok = entry.module != VK_NULL_HANDLE;
         if (!ok)
             LOGW("renderer: %s shader %016llX not usable: %s",
@@ -334,6 +337,8 @@ namespace vk::renderer::detail
         // draw, so by here it is an ordinary triangle list.
         case 8:  return VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
         case 12: return VK_PRIMITIVE_TOPOLOGY_LINE_STRIP;      // line loop
+        // A quad list's indices are written as triangles (QuadCorner).
+        case 13: return VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
         default: return VK_PRIMITIVE_TOPOLOGY_MAX_ENUM;
         }
     }
@@ -399,23 +404,28 @@ namespace vk::renderer::detail
 
         if (key.colourFormat != VK_FORMAT_UNDEFINED)
         {
-            const gpu::BlendControl blend{ key.blendControl };
-            attachment.blendEnable = !blend.IsPassThrough();
-            attachment.srcColorBlendFactor = BlendFactor(blend.ColorSource());
-            attachment.dstColorBlendFactor = BlendFactor(blend.ColorDestination());
-            attachment.colorBlendOp = BlendOp(blend.ColorOp());
-            attachment.srcAlphaBlendFactor = BlendFactor(blend.AlphaSource());
-            attachment.dstAlphaBlendFactor = BlendFactor(blend.AlphaDestination());
-            attachment.alphaBlendOp = BlendOp(blend.AlphaOp());
-            // Four bits per target, ARGB on the console and RGBA here.
-            const uint32_t mask = key.colourMask & 0xF;
-            attachment.colorWriteMask =
-                ((mask & 1) ? VK_COLOR_COMPONENT_R_BIT : 0u) |
-                ((mask & 2) ? VK_COLOR_COMPONENT_G_BIT : 0u) |
-                ((mask & 4) ? VK_COLOR_COMPONENT_B_BIT : 0u) |
-                ((mask & 8) ? VK_COLOR_COMPONENT_A_BIT : 0u);
-            blending.attachmentCount = 1;
-            blending.pAttachments = &attachment;
+            const uint32_t count = 1 + key.extra.Count();
+            for (uint32_t i = 0; i < count; i++)
+            {
+                VkPipelineColorBlendAttachmentState& attachment = attachments[i];
+                const gpu::BlendControl blend{ i ? key.extra.blend[i - 1] : key.blendControl };
+                attachment.blendEnable = !blend.IsPassThrough();
+                attachment.srcColorBlendFactor = BlendFactor(blend.ColorSource());
+                attachment.dstColorBlendFactor = BlendFactor(blend.ColorDestination());
+                attachment.colorBlendOp = BlendOp(blend.ColorOp());
+                attachment.srcAlphaBlendFactor = BlendFactor(blend.AlphaSource());
+                attachment.dstAlphaBlendFactor = BlendFactor(blend.AlphaDestination());
+                attachment.alphaBlendOp = BlendOp(blend.AlphaOp());
+                // Four bits per target, ARGB on the console and RGBA here.
+                const uint32_t mask = key.colourMask >> (4 * i) & 0xF;
+                attachment.colorWriteMask =
+                    ((mask & 1) ? VK_COLOR_COMPONENT_R_BIT : 0u) |
+                    ((mask & 2) ? VK_COLOR_COMPONENT_G_BIT : 0u) |
+                    ((mask & 4) ? VK_COLOR_COMPONENT_B_BIT : 0u) |
+                    ((mask & 8) ? VK_COLOR_COMPONENT_A_BIT : 0u);
+            }
+            blending.attachmentCount = count;
+            blending.pAttachments = attachments;
         }
         else
         {
@@ -461,19 +471,34 @@ namespace vk::renderer::detail
 
             // Dynamic rendering: the formats of the targets stand where a render
             // pass would.
-            colourFormat = VkFormat(key.colourFormat);
-            rendering.colorAttachmentCount = (key.colourFormat != VK_FORMAT_UNDEFINED) ? 1 : 0;
-            rendering.pColorAttachmentFormats = (key.colourFormat != VK_FORMAT_UNDEFINED) ? &colourFormat : nullptr;
+            colourFormats[0] = VkFormat(key.colourFormat);
+            for (uint32_t i = 0; i < 3; i++) colourFormats[i + 1] = key.extra.Format(i);
+            rendering.colorAttachmentCount = (key.colourFormat != VK_FORMAT_UNDEFINED) ? 1 + key.extra.Count() : 0;
+            rendering.pColorAttachmentFormats = (key.colourFormat != VK_FORMAT_UNDEFINED) ? colourFormats : nullptr;
             rendering.depthAttachmentFormat = VkFormat(key.depthFormat);
             rendering.stencilAttachmentFormat = VkFormat(key.depthFormat);
         }
+    }
+
+    // Made once and kept for the run.
+    VkShaderModule RectangleGeometry()
+    {
+        static const VkShaderModule module = [] {
+            VkShaderModuleCreateInfo info{ VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO };
+            info.codeSize = sizeof kRectGeometry;
+            info.pCode = kRectGeometry;
+            VkShaderModule made = VK_NULL_HANDLE;
+            vkCreateShaderModule(g.device, &info, nullptr, &made);
+            return made;
+        }();
+        return module;
     }
 
     // The whole pipeline in one call, both shaders compiled for it: what a
     // device without pipeline libraries gets.
     VkPipeline BuildPipeline(const PipelineKey& key, const Shader& vertex, const Shader& pixel)
     {
-        VkPipelineShaderStageCreateInfo stages[2]{};
+        VkPipelineShaderStageCreateInfo stages[3]{};
         stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
         stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
         stages[0].module = vertex.module;
@@ -481,6 +506,12 @@ namespace vk::renderer::detail
         stages[1] = stages[0];
         stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
         stages[1].module = pixel.module;
+        if (vertex.rectangles)
+        {
+            stages[2] = stages[0];
+            stages[2].stage = VK_SHADER_STAGE_GEOMETRY_BIT;
+            stages[2].module = RectangleGeometry();
+        }
 
         const PipelineState state(key);
         VkGraphicsPipelineCreateInfo info{ VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO };
@@ -507,7 +538,7 @@ namespace vk::renderer::detail
 
         info.renderPass = renderPass;
         info.subpass = 0;
-        info.stageCount = 2;
+        info.stageCount = vertex.rectangles ? 3 : 2;
         info.pStages = stages;
         info.pVertexInputState = &state.input;
         info.pInputAssemblyState = &state.assembly;
@@ -617,7 +648,7 @@ namespace vk::renderer::detail
         // Linked from the two shaders' libraries, compiled when the title
         // loaded them, in well under a millisecond; or the whole pipeline
         // compiled here, on a device that cannot.
-        VkPipeline built = vertex.library && pixel.library ? LinkPipeline(key, vertex, pixel)
+        VkPipeline built = vertex.library && pixel.library && !vertex.rectangles ? LinkPipeline(key, vertex, pixel)
                                                            : BuildPipeline(key, vertex, pixel);
         const uint64_t took = uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(
             std::chrono::steady_clock::now() - compileStart).count());
@@ -745,7 +776,7 @@ namespace vk::renderer::detail
         Recorded RecordedOf(const vk::known::Pipeline& pipeline)
         {
             return { pipeline.vertexShader, pipeline.pixelShader, pipeline.colourFormat, pipeline.depthFormat,
-                     pipeline.topology, 0, pipeline.blendControl, pipeline.colourMask, 0, pipeline.samples };
+                     pipeline.topology, 0, pipeline.blendControl, pipeline.colourMask, 0, pipeline.samples, {} };
         }
 
         // Under g_lock.
@@ -1597,7 +1628,7 @@ namespace vk::renderer::detail
             }
             const Recorded recorded{ key.vertexShader, key.pixelShader, key.colourFormat, key.depthFormat,
                                      key.topology, depthControl, key.blendControl, key.colourMask,
-                                     modeCntl, key.samples };
+                                     modeCntl, key.samples, key.extra };
             const auto record = [&] {
                 if (!ShaderCachePath()) return;
                 // Once in the cache each, the ones a previous run left
@@ -1685,7 +1716,7 @@ namespace vk::renderer::detail
         g.ahead.unrecorded.insert(key);
         g.ahead.asked++;
         AskWorkers({ key.vertexShader, key.pixelShader, key.colourFormat, key.depthFormat, key.topology,
-                     depthControl, key.blendControl, key.colourMask, modeCntl, key.samples }, true);
+                     depthControl, key.blendControl, key.colourMask, modeCntl, key.samples, key.extra }, true);
         if (TracedAhead()) SayAhead("named:", key);
     }
 
@@ -1825,7 +1856,7 @@ namespace vk::renderer::detail
         if (g.missGivenUp.contains(key)) return false;
         const Recorded recorded{ key.vertexShader, key.pixelShader, key.colourFormat, key.depthFormat,
                                  key.topology, depthControl, key.blendControl, key.colourMask,
-                                 modeCntl, key.samples };
+                                 modeCntl, key.samples, key.extra };
         // Nobody has begun it: the consumer's to build (BuiltByConsumer has
         // why). Otherwise at the front of the workers' queue.
         bool mine = false;
@@ -2083,7 +2114,7 @@ namespace vk::renderer::detail
     }
 
     constexpr uint32_t kCacheMagic = 0x32574D53;   // 'SMW2'
-    constexpr uint32_t kCacheVersion = 5;   // 5: a pixel program runs once for
+    constexpr uint32_t kCacheVersion = 6;   // 5: a pixel program runs once for
                                             // each record its subgroup holds
 
     // Any thread, one at a time (saver::Save, and Shutdown once the saver

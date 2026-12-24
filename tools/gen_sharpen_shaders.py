@@ -55,6 +55,16 @@ OUTPUTS = [
         ("kToastVertex", "sharpen.vert"),
         ("kToastFragment", "toast.frag"),
     ]),
+    # The fourth corner of a rectangle (renderer_pipelines.cpp).
+    ("rect_shaders.inc", [
+        ("kRectGeometry", "rect.geom"),
+    ]),
+    # A resolve's copy as the other texel size (renderer_reread.cpp).
+    ("reread_shaders.inc", [
+        ("kReread", "reread.comp"),
+        ("kFloat10", "float10.comp"),
+        ("kGamma", "gamma.comp"),
+    ]),
 ]
 
 

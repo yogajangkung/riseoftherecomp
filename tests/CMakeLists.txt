@@ -231,6 +231,19 @@ add_executable(vertex-window-test
 target_include_directories(vertex-window-test PRIVATE "${MW2_RUNTIME}/gpu/vulkan")
 add_test(NAME vertex-window COMMAND vertex-window-test)
 
+# Which slice of a volume filled by resolves each one is (volume_chunks.h).
+add_executable(volume-chunks-test
+    "${CMAKE_CURRENT_SOURCE_DIR}/volume_chunks_test.cpp")
+target_include_directories(volume-chunks-test PRIVATE "${MW2_RUNTIME}/gpu/vulkan")
+add_test(NAME volume-chunks COMMAND volume-chunks-test)
+
+# Where the texels of a k_8 are in the k_8_8_8_8 of the same memory (reread.h).
+add_executable(reread-test
+    "${CMAKE_CURRENT_SOURCE_DIR}/reread_test.cpp"
+    "${MW2_RUNTIME}/gpu/texture.cpp")
+target_include_directories(reread-test PRIVATE "${MW2_RUNTIME}/gpu/vulkan")
+add_test(NAME reread COMMAND reread-test)
+
 # ---- whether a Mali builds a first visit's pipelines side by side -------------
 # On for an Arm GPU under driver r41 (where it was measured) with two compile
 # threads or more; off for every other chip and release unless asked, and where

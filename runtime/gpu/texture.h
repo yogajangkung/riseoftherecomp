@@ -212,6 +212,33 @@ namespace gpu
     TextureData ReadTexture(const TextureFetch& fetch, const uint8_t* base,
                             const uint8_t* mips = nullptr);
 
+    // Texel `i` (0-15, row by row) of a CTX1 block that has been endian
+    // swapped: bytes G0 R0 G1 R1, then two bits a texel, choosing an endpoint
+    // or a third of the way to the other (the layout as Xenia's
+    // ConvertTexelCTX1ToR8G8 reads it).
+    constexpr void Ctx1Texel(const uint8_t* block, uint32_t i, uint8_t rg[2])
+    {
+        const uint32_t code = block[4 + i / 4] >> (2 * (i % 4)) & 3;
+        constexpr uint32_t kThirds[4] = { 0, 3, 1, 2 };   // how far from the first to the second
+        for (uint32_t c = 0; c < 2; c++)
+        {
+            const uint32_t first = block[1 - c], second = block[3 - c];
+            rg[c] = uint8_t((first * (3 - kThirds[code]) + second * kThirds[code]) / 3);
+        }
+    }
+    static_assert([] {
+        // Codes 0 1 2 3 on the first row.
+        const uint8_t block[8] = { 30, 90, 60, 0, 0xE4, 0, 0, 0 };
+        const uint8_t want[4][2] = { { 90, 30 }, { 0, 60 }, { 60, 40 }, { 30, 50 } };
+        for (uint32_t i = 0; i < 4; i++)
+        {
+            uint8_t rg[2]{};
+            Ctx1Texel(block, i, rg);
+            if (rg[0] != want[i][0] || rg[1] != want[i][1]) return false;
+        }
+        return true;
+    }());
+
     // Part of a texture, for one the title rewrites a little of every frame
     // (MW2's model lighting volume: 2 MB, a few pages a frame): a box of the
     // base level in blocks, `z` and `d` a volume's slices.

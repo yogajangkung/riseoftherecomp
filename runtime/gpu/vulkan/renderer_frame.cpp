@@ -4,12 +4,15 @@
 #include "capture.h"
 #include "gpu_time.h"
 #include "picture_probe.h"
+#include "../../guest.h"
+#include "../../kernel/physical.h"
 #include "presenter.h"
 #include "texture_cache.h"
 #include "../../log.h"
 #include "../../pacing_trace.h"
 #include "../../report.h"
 
+#include <algorithm>
 #include <atomic>
 
 #include <cstdio>
@@ -243,6 +246,8 @@ namespace vk::renderer::detail
         State::Slot& slot = g.slots[g.slot];
         if (!WaitForSlot(slot, "a frame slot's fence")) return false;
         NoteCompleted();
+        // Before the slot's room is written over.
+        WriteBackExports(g.slot);
         vk::gpu_time::Collect();
         g.arenaBase = slot.arenaBase;
         vk::textures::BeginUploads(g.slot);
@@ -274,6 +279,10 @@ namespace vk::renderer::detail
         g.constantTable.valid = false;
         std::memset(g.constantTableWords, 0, sizeof g.constantTableWords);
         g.fetchBlock.valid = g.booleans.valid = g.loops.valid = false;
+        // shortcut: an export is read in the recording that wrote it; one read
+        // after a submission reads guest memory, which never got it.
+        g.exports.clear();
+        g.exportsUnseen = false;
         g.recording = true;
         return true;
     }
@@ -479,6 +488,14 @@ namespace vk::renderer::detail
         if (g.currentColour || g.currentDepth) PassTimesEndedBy("instances opened after a submission");
         EndPass();
         PassTimesMark("at a submission's end: what no mark before it waited for");
+        // The host reads what the draws exported (WriteBackExports).
+        if (!g.unwritten.empty())
+            Record([](VkCommandBuffer command) {
+                const VkMemoryBarrier barrier{ VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr,
+                                               VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_HOST_READ_BIT };
+                vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_VERTEX_SHADER_BIT, VK_PIPELINE_STAGE_HOST_BIT,
+                                     0, 1, &barrier, 0, nullptr, 0, nullptr);
+            });
         if (g.arenaUsed > g.arenaPeak) g.arenaPeak = g.arenaUsed;
         g.recording = false;
 
@@ -530,6 +547,65 @@ namespace vk::renderer::detail
         // One queue, submitted in order: this one being done says all of them are.
         for (State::Slot& other : g.slots) other.inFlight = false;
         return true;
+    }
+
+    // Guest memory's dwords as an export stream's endian swap has them, either
+    // way about: every swap is its own inverse.
+    void CopySwapped(uint8_t* to, const uint8_t* from, uint32_t bytes, uint32_t endian)
+    {
+        for (uint32_t i = 0; i < bytes; i += 4)
+        {
+            uint32_t word;
+            std::memcpy(&word, from + i, 4);
+            switch (endian)
+            {
+            case 1: word = ((word & 0x00FF00FFu) << 8) | ((word >> 8) & 0x00FF00FFu); break;
+            case 2: word = __builtin_bswap32(word); break;
+            case 3: word = (word << 16) | (word >> 16); break;
+            default: break;
+            }
+            std::memcpy(to + i, &word, 4);
+        }
+    }
+
+    // A room starts as what the guest has there, so that what the program does
+    // not write is given back unchanged. Only 32_32_32_32_FLOAT is given back:
+    // WriteMemoryExports packs no other format.
+    // shortcut: an export split across two submissions loses those of the
+    // first's elements the second does not write.
+    void SeedExport(uint32_t low, uint32_t bytes, uint32_t stream2, uint8_t* room)
+    {
+        const uint32_t va = kernel::FromPhysical(low), endian = stream2 & 7;
+        if (!va || ((stream2 >> 8) & 0x3F) != 38) { std::memset(room, 0, bytes); return; }
+        CopySwapped(room, guest::Base() + va, bytes, endian);
+        g.unwritten.push_back({ low, bytes, endian, g.slot, room });
+    }
+
+    void WriteBackExports(uint32_t slot)
+    {
+        size_t kept = 0;
+        for (const Unwritten& e : g.unwritten)
+            if (slot != UINT32_MAX && e.slot != slot) g.unwritten[kept++] = e;
+            else CopySwapped(guest::Base() + kernel::FromPhysical(e.low), e.from, e.bytes, e.endian);
+        g.unwritten.resize(kept);
+    }
+
+    // Before guest memory is read in the middle of a draw, so that nothing is
+    // submitted: what a submitted recording exported there is waited for and
+    // written back. What this recording exported is read from the arena
+    // (ExportAt).
+    void SettleExports(uint32_t physical, uint32_t size)
+    {
+        physical &= 0x1FFFFFFF;
+        for (;;)
+        {
+            const auto found = std::find_if(g.unwritten.begin(), g.unwritten.end(), [&](const Unwritten& e) {
+                return !(g.recording && e.slot == g.slot) && physical < e.low + e.bytes && e.low < physical + size; });
+            if (found == g.unwritten.end()) return;
+            const uint32_t slot = found->slot;
+            if (!WaitForSlot(g.slots[slot], "a memory export's draw")) return;
+            WriteBackExports(slot);
+        }
     }
 
     bool WaitForSlot(State::Slot& slot, const char* what)
@@ -795,6 +871,20 @@ void vk::renderer::BeforeStreamWrite(uint32_t physical, uint32_t size)
     if (!vk::textures::BoundInThisSegment(physical, size)) return;
     CloseSegment();
     g.streamWriteSegments++;
+}
+
+void vk::renderer::BeforeConstantLoad(uint32_t physical, uint32_t size)
+{
+    physical &= 0x1FFFFFFF;
+    const auto overlaps = [&](const Unwritten& e) { return physical < e.low + e.bytes && e.low < physical + size; };
+    if (std::none_of(g.unwritten.begin(), g.unwritten.end(), overlaps)) return;
+    Stopwatch watch(g.exportNanoseconds);
+    g.exportWaits++;
+    if (g.recording) { if (!Submit(true)) return; }
+    else
+        for (State::Slot& slot : g.slots)
+            if (!WaitForSlot(slot, "a memory export's draw")) return;
+    WriteBackExports(UINT32_MAX);
 }
 
 void vk::renderer::BeforeCompletion()

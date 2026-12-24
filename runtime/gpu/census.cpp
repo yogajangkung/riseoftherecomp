@@ -6,6 +6,7 @@
 #include "gpu.h"
 #include "texture.h"
 #include "texture_replace.h"
+#include "vulkan/shader_translator.h"
 #include "../diagnostics.h"
 #include "../guest.h"
 #include "../log.h"
@@ -17,7 +18,9 @@
 #include <atomic>
 #include <cstdio>
 #include <filesystem>
+#include <map>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace
@@ -230,11 +233,106 @@ namespace
                 break;
         }
     }
+
+    // MW2_GPU_CENSUS=1: draws per GPU feature the title uses, for deciding what
+    // the renderer still lacks. Each shader is translated once to learn what it does.
+    struct Features
+    {
+        std::unordered_map<uint64_t, shader::Translation> shaders;
+        std::map<std::string, uint64_t> draws;
+    };
+    Features census;
+
+    const shader::Translation* FactsOf(shader::Type type, uint64_t hash, const std::vector<uint32_t>* code)
+    {
+        if (!code || code->empty()) return nullptr;
+        const auto [at, fresh] = census.shaders.try_emplace(hash);
+        if (fresh)
+        {
+            at->second = shader::Translate(type, code->data(), code->size());
+            at->second.spirv = {};
+            if (!at->second.ok)
+                LOGW("census: %s shader %016llX not translated: %s", type == shader::Type::Vertex ? "vertex" : "pixel",
+                     (unsigned long long)hash, at->second.error.c_str());
+        }
+        return &at->second;
+    }
+
+    void CountFeatures(const gpu::RegisterFile& r, uint32_t primitive, gpu::EdramMode mode,
+                       const shader::Translation* vertex, const shader::Translation* pixel)
+    {
+        const auto count = [](const std::string& what) { census.draws[what]++; };
+        if (mode == gpu::EdramMode::Copy)
+        {
+            const gpu::CopyControl copy{ r[gpu::RB_COPY_CONTROL] };
+            const gpu::CopyDestInfo to{ r[gpu::RB_COPY_DEST_INFO] };
+            count("resolve: source " + (copy.FromDepth() ? std::string("depth") : "target " + std::to_string(copy.SourceSelect())));
+            count("resolve: destination format " + std::to_string(to.Format()));
+            return;
+        }
+        count("draws (not resolves)");
+        const gpu::SurfaceInfo surface{ r[gpu::RB_SURFACE_INFO] };
+        count("surface: " + std::to_string(1u << surface.MsaaSamples()) + "x MSAA");
+        if (r[gpu::RB_DEPTHCONTROL] & 6) count(std::string("depth format ") +
+            gpu::DepthTargetFormatName(gpu::DepthInfo{ r[gpu::RB_DEPTH_INFO] }.Format()));
+        const uint32_t mask = r[gpu::RB_COLOR_MASK];
+        if (mode == gpu::EdramMode::ColorDepth && pixel)
+        {
+            static const uint32_t kInfo[4] = { gpu::RB_COLOR_INFO, gpu::RB_COLOR1_INFO,
+                                                    gpu::RB_COLOR2_INFO, gpu::RB_COLOR3_INFO };
+            bool above = false;
+            for (uint32_t i = 0; i < 4; i++)
+            {
+                if (!((mask >> (i * 4)) & 0xF) || !(pixel->colourMask & (1u << i))) continue;
+                const char* name = gpu::ColorTargetFormatName(gpu::ColorInfo{ r[kInfo[i]] }.Format());
+                count("colour target " + std::to_string(i) + " written, format " + (name ? name : "unknown"));
+                above |= i > 0;
+            }
+            if (above) count("MRT: writes a target above 0");
+        }
+        if (primitive == 1) count("point list");
+        if (primitive == 13) count("quad list");
+        if (vertex)
+        {
+            if (!vertex->ok) count("vertex shader not translated");
+            if (vertex->writesMemory) count("memory export (vertex shader)");
+            if (vertex->writesPointSize) count("point size export");
+        }
+        if (pixel && mode == gpu::EdramMode::ColorDepth)
+        {
+            if (!pixel->ok) count("pixel shader not translated");
+            if (pixel->writesMemory) count("memory export (pixel shader)");
+            if (pixel->writesDepth) count("pixel shader writes depth");
+            if (pixel->kills) count("pixel shader kills");
+        }
+        uint32_t slots = vertex ? vertex->textureMask : 0;
+        if (pixel && mode == gpu::EdramMode::ColorDepth) slots |= pixel->textureMask;
+        std::map<std::string, bool> bound;
+        for (uint32_t slot = 0; slot < 32; slot++)
+        {
+            if (!(slots & (1u << slot))) continue;
+            gpu::TextureFetch fetch;
+            for (uint32_t i = 0; i < 6; i++) fetch.d[i] = r[gpu::kConstantBaseFetch + slot * 6 + i];
+            if (!fetch.IsTexture() || !fetch.BaseAddress()) continue;
+            const char* name = gpu::TextureFormatName(fetch.Format());
+            static const char* kDimensions[] = { "1D", "2D", "3D", "cube" };
+            bound["texture: " + (name ? std::string(name) : "format " + std::to_string(fetch.Format()))] = true;
+            bound[std::string("texture dimension ") + kDimensions[uint32_t(fetch.Dimension()) & 3]] = true;
+            if (fetch.Dimension() == gpu::TextureDimension::D2OrStacked && fetch.Depth() > 1)
+                bound["texture: stacked 2D, depth > 1"] = true;
+        }
+        for (const auto& [what, _] : bound) count(what);
+    }
 }
 
 void gpu::detail::CensusDraw(const RegisterFile& r, uint32_t primitive, uint32_t indexCount,
-                             bool indexed, EdramMode mode, uint64_t vertexHash, uint64_t pixelHash)
+                             bool indexed, EdramMode mode, uint64_t vertexHash, uint64_t pixelHash,
+                             const std::vector<uint32_t>* vertexCode, const std::vector<uint32_t>* pixelCode)
 {
+    static const bool features = diag::Flag("MW2_GPU_CENSUS");
+    if (features)
+        CountFeatures(r, primitive, mode, FactsOf(shader::Type::Vertex, vertexHash, vertexCode),
+                      FactsOf(shader::Type::Pixel, pixelHash, pixelCode));
     g.draws++;
     g.drawsThisFrame++;
     g.primitiveCount[primitive & 63]++;
@@ -381,5 +479,9 @@ void gpu::detail::ReportCensus()
             }
         LOGI("gpu: primitives: %s", line.c_str());
     }
+    for (const auto& [what, draws] : census.draws)
+        LOGK("census: %10llu  %s", (unsigned long long)draws, what.c_str());
+    if (!census.draws.empty())
+        LOGI("census: %zu shaders seen at draws", census.shaders.size());
 }
 #endif

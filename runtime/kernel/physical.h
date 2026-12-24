@@ -10,6 +10,7 @@
 namespace kernel
 {
     uint32_t PhysicalHighWater();
+    uint32_t PhysicalReached();
     uint32_t ToPhysical(uint32_t virtualAddress);
     uint32_t FromPhysical(uint32_t physicalAddress);
 

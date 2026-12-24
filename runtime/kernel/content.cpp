@@ -746,6 +746,31 @@ std::vector<kernel::ContentFile> kernel::DownloadedContentFiles()
     return files;
 }
 
+uint32_t kernel::ListSavedContent(uint32_t buffer, uint32_t bufferSize, size_t& next)
+{
+    std::vector<std::string> names;
+    std::error_code ec;
+    for (const auto& entry : fs::directory_iterator(SaveRoot(), ec))
+        if (const std::string name = entry.path().filename().string();
+            entry.is_directory(ec) && name.size() < kContentFileMax && !name.ends_with(".bak") && !name.ends_with(".bad"))
+            names.push_back(name);
+    std::sort(names.begin(), names.end());
+    uint32_t written = 0;
+    for (; next < names.size() && (written + 1) * kContentDataSize <= bufferSize; next++, written++)
+    {
+        const uint32_t at = buffer + written * kContentDataSize;
+        const std::string& name = names[next];
+        std::memset(GuestPtr<uint8_t>(at), 0, kContentDataSize);
+        *GuestPtr<be32>(at + kContentDeviceId) = kSaveDeviceId;
+        *GuestPtr<be32>(at + kContentType) = 1u;   // XCONTENTTYPE_SAVEDGAME
+        // shortcut: the file's name for the name on show, which a package here does not
+        // keep; store the title's own when a screen turns out to show it.
+        for (size_t i = 0; i < name.size(); i++) GuestPtr<be16>(at + kContentDisplayName)[i] = uint16_t(uint8_t(name[i]));
+        std::memcpy(GuestPtr<char>(at + kContentFileName), name.data(), name.size());
+    }
+    return written;
+}
+
 const fs::path& kernel::SaveRoot()
 {
     // Beside the runtime, not inside the game root: the game root is the disc.
@@ -925,6 +950,10 @@ PPC_FUNC(__imp__XamContentCreateEx)
     // what a package made on this console rather than bought carries.
     if (auto* d = GuestPtr<be32>(dispositionOut)) *d = existed ? 2u : 1u;
     if (auto* l = GuestPtr<be32>(licenseOut)) *l = 0;
+#if defined(ROTTR_TITLE)
+    // Loading a save, it goes on only from "pending".
+    if (overlapped) { CompleteOverlappedLater(overlapped, result, result, 0); ctx.r3.u64 = X_ERROR_IO_PENDING; return; }
+#endif
     CompleteOverlapped(overlapped, result);
     ctx.r3.u64 = result;
 }

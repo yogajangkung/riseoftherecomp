@@ -82,6 +82,7 @@ val cod4ApplicationId = "com.cod4.recomp$appSuffix"
 val wawApplicationId = "com.waw.recomp$appSuffix"
 val bo1ApplicationId = "com.bo1.recomp$appSuffix"
 val ghostsApplicationId = "com.ghosts.recomp$appSuffix"
+val rottrApplicationId = "com.rottr.recomp$appSuffix"
 val bo2ApplicationId = "com.bo2.recomp$appSuffix"
 val awApplicationId = "com.aw.recomp$appSuffix"
 val bo3ApplicationId = "com.bo3.recomp$appSuffix"
@@ -612,6 +613,27 @@ android {
                 }
             }
         }
+        // Rise of the Tomb Raider: one executable, and like the others without
+        // the recompiled code, which is made from the player's own disc.
+        create("rottr") {
+            dimension = "title"
+            applicationId = rottrApplicationId
+            names("RotTR", "Rise of the Tomb Raider")
+            buildConfigField("String", "UPDATE_REPO", "\"\"")
+            if (gameSplit) buildConfigField("String", "GAME_PACKAGE", "\"$rottrApplicationId.game\"")
+            manifestPlaceholders["gamePackage"] = "$rottrApplicationId.game"
+            buildConfigField("String", "LIBRARY_SP", "\"rottr\"")
+            buildConfigField("String", "LIBRARY_MP", "\"\"")
+            externalNativeBuild {
+                cmake {
+                    arguments += listOf(
+                        "-DMW2_TITLE=rottr", "-DMW3_RECOMP_ONLY=ON", "-DMW3_LINK_PROBE=ON", "-DMW2_ONLINE=none",
+                    )
+                    if (gameSplit) arguments += listOf("-DMW2_SPLIT=runtime")
+                    setting("MW2_LTO")?.let { arguments += listOf("-DMW2_LTO=$it") }
+                }
+            }
+        }
         create("tu0") {
             dimension = "tu"
             buildConfigField("String", "MW2_TU", "\"tu0\"")
@@ -637,7 +659,7 @@ android {
     androidComponents {
         beforeVariants { variant ->
             val flavors = variant.productFlavors.toMap()
-            if (flavors["title"] in setOf("mw3", "mw3mp", "mw2", "cod4", "aw", "bo3", "waw", "bo1", "ghosts", "bo2") && flavors["tu"] == "tu6") variant.enable = false
+            if (flavors["title"] in setOf("mw3", "mw3mp", "mw2", "cod4", "aw", "bo3", "waw", "bo1", "ghosts", "bo2", "rottr") && flavors["tu"] == "tu6") variant.enable = false
             // A second copy is a test harness, never a release.
             if (mpInstance > 1 && flavors["title"] == "mw3mp" && variant.buildType != "debug") variant.enable = false
         }
@@ -684,7 +706,7 @@ android {
         // Ops III's apps carry the same Turnip driver and nothing else of
         // src/mw3/assets (the camouflage packs are MW3's): a copy of the
         // drivers folder alone, made by bundledDriverAssets below.
-        listOf("campaign", "multiplayer", "mw2", "cod4", "aw", "bo3", "waw", "bo1", "ghosts", "bo2").forEach { getByName(it) { assets.srcDir(mw2DriverAssets) } }
+        listOf("campaign", "multiplayer", "mw2", "cod4", "aw", "bo3", "waw", "bo1", "ghosts", "bo2", "rottr").forEach { getByName(it) { assets.srcDir(mw2DriverAssets) } }
         // Every app carries the driver catalog it was built with (android/drivers/catalog.json).
         getByName("main") { assets.srcDir(driverCatalogAssets) }
     }
@@ -777,7 +799,7 @@ tasks.configureEach {
     // Every task that reads the MW2 flavours' assets: merging them, and in a
     // release build lint's model and analysis, which read the source folders
     // (the v0.1.0 release jobs of the MW2 repo failed on each undeclared one).
-    val forMw2 = listOf("Campaign", "Multiplayer", "Mw2", "Cod4", "Aw", "Bo3", "Waw", "Bo1", "Ghosts", "Bo2").any { name.contains(it) }
+    val forMw2 = listOf("Campaign", "Multiplayer", "Mw2", "Cod4", "Aw", "Bo3", "Waw", "Bo1", "Ghosts", "Bo2", "Rottr").any { name.contains(it) }
     if (forMw2 && (name.contains("Assets") || name.contains("lint", ignoreCase = true))) dependsOn(bundledDriverAssets)
 }
 
@@ -788,7 +810,7 @@ val driverCatalog = tasks.register<Sync>("driverCatalogAssets") {
     into(File(driverCatalogAssets, "drivers"))
 }
 tasks.configureEach {
-    val forAnApp = listOf("Campaign", "Multiplayer", "Mw3", "Mw2", "Cod4", "Aw", "Bo3", "Waw", "Bo1", "Ghosts", "Bo2").any { name.contains(it) }
+    val forAnApp = listOf("Campaign", "Multiplayer", "Mw3", "Mw2", "Cod4", "Aw", "Bo3", "Waw", "Bo1", "Ghosts", "Bo2", "Rottr").any { name.contains(it) }
     if (forAnApp && (name.contains("Assets") || name.contains("lint", ignoreCase = true))) dependsOn(driverCatalog)
 }
 

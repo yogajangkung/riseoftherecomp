@@ -119,6 +119,10 @@ BO2TU18 = dict(xex="bo2/tu18/default.xex", image="bo2/tu18/default.pe", ppc="ppc
 BO2MPTU18 = dict(xex="bo2/tu18/default_mp.xex", image="bo2/tu18/default_mp.pe", ppc="ppc_bo2_mp_tu18",
                  toml="config/BO2MP.tu18.toml", tables="config/bo2mp_switch_tables.tu18.toml", build="build-bo2mptu18",
                  syms="config/bo2mptu18_symbols.txt")
+# Rise of the Tomb Raider (IntermediateTR2.exe, Foundation engine), the disc's executable.
+ROTTR = dict(xex="rottr/tu0/default.xex", image="rottr/tu0/default.pe", ppc="ppc_rottr",
+             toml="config/ROTTR.toml", tables="config/rottr_switch_tables.toml", build="build-rottr",
+             syms="config/rottr_symbols.txt")
 VERSIONS = ("tu6", "tu0")
 VERSION = os.environ.get("MW2_VERSION", "tu6")
 if VERSION not in VERSIONS:
@@ -133,6 +137,7 @@ if VERSION != "tu6":
                          syms=t["syms"].replace(".txt", f".{VERSION}.txt"))
               for name, t in TITLES.items()}
 
+TITLES["rottr"] = ROTTR
 TITLES["mw3"] = MW3
 TITLES["mw3mp"] = MW3MP
 TITLES["cod4"] = COD4

@@ -1,0 +1,19 @@
+#version 450
+// A copy of a 2_10_10_10_FLOAT surface as the bits it has on the console,
+// read as 2_10_10_10: a colour is a 3-bit exponent over a 7-bit mantissa.
+// Half floats hold every tenth of ten bits closely enough to tell it apart.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D copy;
+layout(set = 0, binding = 1, rgba16f) uniform writeonly image2D bits;
+
+void main()
+{
+    ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(at, imageSize(bits)))) return;
+    vec4 value = texelFetch(copy, at, 0);
+    vec3 colour = clamp(value.rgb, 0.0, 31.875);
+    vec3 exponent = max(floor(log2(max(colour, 0.125))) + 3.0, 1.0);
+    vec3 mantissa = colour * exp2(3.0 - exponent);          // 1 to 2, under 1 with exponent 0
+    vec3 whole = round((exponent - 1.0 + mantissa) * 128.0);
+    imageStore(bits, at, vec4(whole / 1023.0, round(clamp(value.a, 0.0, 1.0) * 3.0) / 3.0));
+}

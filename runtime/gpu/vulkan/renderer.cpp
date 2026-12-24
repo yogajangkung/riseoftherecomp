@@ -21,6 +21,7 @@ void vk::renderer::Report() {}
 void vk::renderer::FlashSeen(const char*) {}
 uint64_t vk::renderer::CompletedSubmission() { return 0; }
 void vk::renderer::BeforeStreamWrite(uint32_t, uint32_t) {}
+void vk::renderer::BeforeConstantLoad(uint32_t, uint32_t) {}
 void vk::renderer::BeforeCompletion() {}
 void vk::renderer::Idle() {}
 void vk::renderer::SubmitAwaitedQueries() {}
@@ -884,6 +885,8 @@ void vk::renderer::Shutdown()
     g.resolvedTo.clear();
     g.fetchedWidth.clear();
     g.fetchedVolume.clear();
+    g.fetchedReread.clear();
+    StopReread();
     g.resolveEpoch++;
     g.resolveDestinations++;
     if (g.readBack) vkDestroyBuffer(g.device, g.readBack, nullptr);

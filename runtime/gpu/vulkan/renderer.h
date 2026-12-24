@@ -145,6 +145,11 @@ namespace vk::renderer
     // would sample memory written after them. So such a submission goes now.
     void BeforeStreamWrite(uint32_t physical, uint32_t size);
 
+    // The command processor is about to load constants from [physical,
+    // physical + size). Where a draw of this frame exported there (memexport),
+    // the GPU is waited for and guest memory given what it wrote.
+    void BeforeConstantLoad(uint32_t physical, uint32_t size);
+
     // The command processor is about to tell the title that the work before
     // this point has finished -- an end-of-pipe event's write, D3D's fence
     // among them, or anything it writes once it has waited for the GPU to go

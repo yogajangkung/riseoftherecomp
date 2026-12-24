@@ -26,6 +26,7 @@
 #include "../../scene_share.h"
 #include "../../adaptive.h"
 #include "../../env.h"
+#include "../../title.h"
 #include "../../stutters.h"
 #include "../../words_hash.h"
 #include "../../shadow_resolution.h"
@@ -112,6 +113,19 @@ namespace vk::renderer::detail
     // Everything about a pipeline: the two shaders, the formats of the targets
     // they draw into (dynamic rendering: there is no render pass object), and
     // the fixed-function register bits they are drawn with.
+    // Colour targets 1-3 of a draw that writes them (MRT), all nought for one
+    // that does not: their VkFormats, a byte each from target 1 and
+    // VK_FORMAT_UNDEFINED for one not attached, and their blend controls. Their
+    // write masks are bits 4-15 of the key's colourMask.
+    struct ExtraTargets
+    {
+        uint32_t formats = 0;
+        uint32_t blend[3] = {};
+        VkFormat Format(uint32_t i) const { return VkFormat(formats >> (8 * i) & 0xFF); }
+        uint32_t Count() const { return formats >> 16 ? 3 : formats >> 8 ? 2 : formats ? 1 : 0; }
+        auto operator<=>(const ExtraTargets&) const = default;
+    };
+
     struct PipelineKey
     {
         uint64_t vertexShader = 0, pixelShader = 0;
@@ -122,6 +136,7 @@ namespace vk::renderer::detail
         uint32_t samples = 1;   // the render pass's, so the rasteriser matches it
         uint32_t depthControl = 0; // for legacy mode where depth/stencil is static
         uint32_t modeCntl = 0;     // for legacy mode where cull/frontface is static
+        ExtraTargets extra;
         auto operator<=>(const PipelineKey&) const = default;
     };
 
@@ -135,7 +150,26 @@ namespace vk::renderer::detail
         VkExtent2D area{};
         VkRenderPass legacyPass = VK_NULL_HANDLE;
         VkFramebuffer legacyFramebuffer = VK_NULL_HANDLE;
+        // Colour targets 1-3 (ExtraTargets), dynamic rendering only.
+        std::array<VkImageView, 3> extra{};
+        uint32_t extras = 0;
         void operator()(VkCommandBuffer command) const;
+    };
+
+    // A resolve that is not the frame is the title handing itself a texture:
+    // the pixels never go through guest memory here, the destination address
+    // names one of these images and a fetch of that address binds it.
+    // A copy as the other texel size of its memory (renderer_reread.cpp).
+    struct Reread
+    {
+        VkImage image = VK_NULL_HANDLE;
+        VkDeviceMemory memory = VK_NULL_HANDLE, tableMemory = VK_NULL_HANDLE;
+        VkImageView view = VK_NULL_HANDLE;
+        VkBuffer table = VK_NULL_HANDLE;
+        VkDescriptorPool pool = VK_NULL_HANDLE;
+        VkDescriptorSet set = VK_NULL_HANDLE;
+        uint32_t width = 0, height = 0;
+        bool current = false;       // written from the copy's last resolve
     };
 
     struct Target
@@ -158,8 +192,10 @@ namespace vk::renderer::detail
         VkImage singleImage = VK_NULL_HANDLE;
         VkDeviceMemory singleMemory = VK_NULL_HANDLE;
         VkImageView singleView = VK_NULL_HANDLE;
+        Reread twin;                // its picture for its gamma twin (TakeFromTwin)
         // A surface nothing presents looks exactly like a surface nothing draws into.
         uint64_t draws = 0, presented = 0;
+        uint64_t lastDraw = 0;      // State::drawsRecorded at the last one (FindColour)
         // Colour draws this frame; a multisampled target with any is the world pass.
         uint64_t colourDrawsThisFrame = 0;
         // How many presented frames drew colour into this target at all. A
@@ -216,6 +252,8 @@ namespace vk::renderer::detail
         // (ShaderFor, Supersede); shader::kNoParamGen otherwise. Under
         // the shaders' lock.
         uint32_t paramGenAhead = shader::kNoParamGen;
+        // A vertex program under its bindings::RectangleProgram name.
+        bool rectangles = false;
     };
 
     // What a pipeline's output stage is built from: the blend, the write mask,
@@ -224,6 +262,7 @@ namespace vk::renderer::detail
     {
         uint32_t blendControl = 0, colourMask = 0;
         uint32_t colourFormat = 0, depthFormat = 0, samples = 1;
+        ExtraTargets extra;
         auto operator<=>(const OutputKey&) const = default;
     };
 
@@ -254,11 +293,11 @@ namespace vk::renderer::detail
         uint32_t topology = 0, depthControl = 0, blendControl = 0;
         uint32_t colourMask = 0, modeCntl = 0;
         uint32_t samples = 1;
+        ExtraTargets extra;
     };
 
-    // A resolve that is not the frame is the title handing itself a texture:
-    // the pixels never go through guest memory here, the destination address
-    // names one of these images and a fetch of that address binds it.
+    constexpr uint32_t kGuest8 = 2, kGuest8888 = 6;   // k_8 and k_8_8_8_8
+
     struct Resolved
     {
         VkImage image = VK_NULL_HANDLE;
@@ -285,6 +324,9 @@ namespace vk::renderer::detail
         VkImageView attachmentView = VK_NULL_HANDLE;
         // The surface the last colour resolve copied out of.
         TargetKey from{};
+        // Two to this power times what the image holds is what the last
+        // colour resolve asked for (RB_COPY_DEST_INFO's exponent bias).
+        int32_t exponent = 0;
         // The frame the last resolve landed in this image. The first resolve
         // of a frame may discard what was there; a later one -- the second
         // shadow cascade -- must keep it.
@@ -295,6 +337,11 @@ namespace vk::renderer::detail
         VkDeviceMemory volumeMemory = VK_NULL_HANDLE;
         VkImageView volumeView = VK_NULL_HANDLE;
         uint32_t volumeDepth = 0;
+        // The guest's format of the last colour resolve, and the copy read as
+        // k_8_8_8_8 where that is k_8 and as k_8 where it is k_8_8_8_8; the
+        // third is a 2_10_10_10_FLOAT surface's bits, resolved as 2_10_10_10.
+        uint32_t guestFormat = 0;
+        Reread reread[3];
     };
 
     // The size a fetch gave a resolve's copy it reads as a volume.
@@ -331,9 +378,21 @@ namespace vk::renderer::detail
     // one of these is writing part of that surface, not a surface of its own.
     struct ResolveSurface { uint32_t bytes = 0, rowBytes = 0; uint64_t frame = 0; };
 
+    // A memory export of the recording: the guest physical range its draw
+    // wrote, and where in the arena the data is.
+    struct Export { uint32_t low, high, at; };
+    // One the guest's memory does not have yet, of the frame that made it:
+    // `from` is its room in the arena, in host order, and `endian` the swap
+    // its stream asks for.
+    struct Unwritten { uint32_t low, bytes, endian, slot; const uint8_t* from; };
+
     struct State
     {
         bool ready = false;
+        std::vector<Export> exports;
+        bool exportsUnseen = false;   // written, and no barrier yet
+        std::vector<Unwritten> unwritten;
+        uint64_t exportWaits = 0, exportNanoseconds = 0;   // see BeforeConstantLoad
         VkDevice device = VK_NULL_HANDLE;
         VkPhysicalDevice physical = VK_NULL_HANDLE;
         VkQueue queue = VK_NULL_HANDLE;
@@ -785,6 +844,7 @@ namespace vk::renderer::detail
         // it asks for it again (ResumeRendering).
         PassBegin pass;
         bool passUnsure = false;
+        std::array<VkImageView, 3> currentExtra{};
         // The open pass's size and sample count. Values, not the target: a
         // target that grows is replaced, and a pointer to it would dangle.
         uint32_t currentWidth = 0, currentHeight = 0, currentSamples = 1;
@@ -856,6 +916,9 @@ namespace vk::renderer::detail
         // The resolve destinations a draw has fetched as a tiled volume, with
         // the volume's size: the next resolve there fills one as well.
         std::unordered_map<uint32_t, VolumeShape> fetchedVolume;
+        // The resolve destinations fetched as the other texel size (Reread),
+        // with bit 0 for those fetched as k_8, and the size they were.
+        std::unordered_map<uint32_t, VkExtent2D> fetchedReread;
         uint64_t resolveEpoch = 0;     // moves on at every resolve: resolvedTo may have changed
         // Moves on when a resolve goes to an address none has gone to
         // before (ResolveCopyFor): until it does, a fetch that found no
@@ -879,6 +942,7 @@ namespace vk::renderer::detail
             uint64_t destinations;
             uint32_t named;
             uint32_t copyScale;   // the scale of the resolve's copy bound, 0 for none
+            int32_t copyExponent; // and its Resolved::exponent
             bool valid, plain;
             // The fetch is of a copy read back through the console's gamma
             // curve (bindings::PiecewiseReadBack), and what was bound for
@@ -1324,6 +1388,7 @@ namespace vk::renderer::detail
     TargetKey DepthKey(uint32_t baseTile, uint32_t format, uint32_t samples, uint32_t scale);
     VkSampleCountFlagBits HostSamples(uint32_t guestSamples);
     Target* FindTarget(const TargetKey& key);
+    Target* FindColour(TargetKey& key);
     Target* EnsureTarget(const TargetKey& key, uint32_t width, uint32_t height,
                          uint32_t guestFormat);
     void DestroyTarget(Target& target);
@@ -1331,7 +1396,8 @@ namespace vk::renderer::detail
     void ClearNewTarget(Target& target);
     // Opens a rendering instance over colour and (when used) depth/stencil,
     // closing the previous instance.
-    void BeginRendering(Target& colour, const Target* depth, uint32_t width, uint32_t height);
+    void BeginRendering(Target& colour, const Target* depth, uint32_t width, uint32_t height,
+                        const std::array<Target*, 3>& extra = {});
     // After a segment boundary left to the recorder: opens the instance the
     // consumer has open again, if the boundary closed it.
     void ResumeRendering();
@@ -1448,6 +1514,13 @@ namespace vk::renderer::detail
         }
     };
     const GatheredCounts& Gathered();
+    // The export whose range holds guest physical `address`, or null.
+    const Export* ExportAt(uint32_t address);
+    void CopySwapped(uint8_t* to, const uint8_t* from, uint32_t bytes, uint32_t endian);
+    void SeedExport(uint32_t low, uint32_t bytes, uint32_t stream2, uint8_t* room);
+    void WriteBackExports(uint32_t slot);   // UINT32_MAX: every slot's
+    void SettleExports(uint32_t physical, uint32_t size);
+    bool ReadsExports(const gpu::RegisterFile& r, const shader::Translation& program);
     ConstantOffsets WriteConstants(const gpu::RegisterFile& r,
                                    const shader::Translation& program,
                                    const shader::Translation& pixelProgram,
@@ -1478,13 +1551,24 @@ namespace vk::renderer::detail
     // bounds (vertex_window::Index). `lowest` and `highest` come back as the
     // vertices the draw reaches after that mapping.
     DrawPlace WriteIndices(const gpu::RegisterFile& r, uint32_t address, uint32_t count, bool wide,
-                           uint32_t& lowest, uint32_t& highest);
+                           bool quads, uint32_t& lowest, uint32_t& highest);
     // The same for a draw without indices, whose vertices the chip counts from
     // the offset: an index buffer of the mapped vertices when they do not map
     // consecutively (vertex_window::Reach).
-    DrawPlace WriteCountedIndices(const gpu::RegisterFile& r, uint32_t count,
+    // Also every draw without indices of a quad list: with `quads` both write
+    // the list as triangles (vertex_window::QuadCorner).
+    DrawPlace WriteCountedIndices(const gpu::RegisterFile& r, uint32_t count, bool quads,
                                   uint32_t& lowest, uint32_t& highest);
     DrawPlace WriteRectangleIndices(uint32_t rectangles);
+
+    // The colour surface a resolve reads and clears: the target its copy
+    // control names (0-3).
+    inline gpu::ColorInfo SourceColour(const gpu::RegisterFile& r, const gpu::CopyControl& control)
+    {
+        static constexpr uint32_t kInfo[4] = { gpu::RB_COLOR_INFO, gpu::RB_COLOR1_INFO,
+                                               gpu::RB_COLOR2_INFO, gpu::RB_COLOR3_INFO };
+        return { r[kInfo[control.SourceSelect() & 3]] };
+    }
 
     // ---- renderer_pipelines.cpp ----
     const Shader* ShaderFor(shader::Type type, uint64_t hash, const uint32_t* code, size_t words);
@@ -1505,10 +1589,10 @@ namespace vk::renderer::detail
         VkPipelineRasterizationStateCreateInfo raster{ VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO };
         VkPipelineMultisampleStateCreateInfo multisample{ VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO };
         VkPipelineDepthStencilStateCreateInfo depth{ VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO };
-        VkPipelineColorBlendAttachmentState attachment{};
+        VkPipelineColorBlendAttachmentState attachments[4]{};
         VkPipelineColorBlendStateCreateInfo blending{ VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO };
         VkPipelineDynamicStateCreateInfo dynamic{ VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO };
-        VkFormat colourFormat = VK_FORMAT_UNDEFINED;
+        VkFormat colourFormats[4]{};
         VkPipelineRenderingCreateInfoKHR rendering{ VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO_KHR };
         explicit PipelineState(const PipelineKey& key);
         PipelineState(const PipelineState&) = delete;
@@ -1679,6 +1763,12 @@ namespace vk::renderer::detail
     void DestroyResolveVolume(Resolved& resolved);
     bool DumpingResolves();
     void DumpResolve(const Resolved& into, uint32_t destination, const TargetKey& from);
+    // renderer_reread.cpp
+    void FillReread(Resolved& from, uint32_t destination, uint32_t format, uint32_t width, uint32_t height);
+    void FillFloat10(Resolved& from);
+    void TakeFromTwin(const TargetKey& key, Target& target);
+    void DestroyReread(Reread& reread);
+    void StopReread();
     // Copies the finished frame out, inside its own command buffer.
     void RecordReadBack(VkImage present);
     // The dumps and the flash recorder, once the frame has been submitted

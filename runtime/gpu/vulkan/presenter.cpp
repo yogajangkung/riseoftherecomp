@@ -245,7 +245,11 @@ namespace
 
     Presenter g;
 
-#ifdef _WIN32
+    // The mouse is read on Windows, and for Rise of the Tomb Raider in every SDL window.
+#if defined(_WIN32) || (defined(ROTTR_TITLE) && defined(MW2_USE_SDL))
+#define WINDOW_MOUSE 1
+#endif
+#ifdef WINDOW_MOUSE
     // The mouse (presenter.h). Windows only, as reading it is, and a Windows
     // window is SDL's.
     struct WindowMouse
@@ -1490,7 +1494,7 @@ namespace
             Letterbox(shown.width, shown.height, blit.dstOffsets[0], blit.dstOffsets[1]);
             frameFrom = blit.dstOffsets[0];
             frameTo = blit.dstOffsets[1];
-#ifdef _WIN32
+#ifdef WINDOW_MOUSE
             {
                 // Where a menu's pointer is on the frame (TakeMouse).
                 std::lock_guard lock(g_mouse.lock);
@@ -1693,7 +1697,7 @@ namespace
         }
         if (g.instance) vkDestroyInstance(g.instance, nullptr);
 #ifdef MW2_USE_SDL
-#ifdef _WIN32
+#ifdef WINDOW_MOUSE
         SDL_RemoveEventWatch(WatchMouse, nullptr);
 #endif
         if (g.window) SDL_DestroyWindow(g.window);
@@ -1864,11 +1868,16 @@ namespace
         // Hidden until ShowWindow. As tall as the console's frame, and as wide
         // as the title's frame is for that (render_size.h).
         const render::Size frame = render::Frame();
-        g.window = SDL_CreateWindow("Modern Warfare 2", int(kHeight * frame.width / frame.height), kHeight,
+#if defined(ROTTR_TITLE)
+        constexpr const char* kTitle = "Rise of the Tomb Raider";
+#else
+        constexpr const char* kTitle = "Modern Warfare 2";
+#endif
+        g.window = SDL_CreateWindow(kTitle, int(kHeight * frame.width / frame.height), kHeight,
                                     SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN |
                                     (g.fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
         if (!g.window) { LOGW("vulkan: no window (%s)", SDL_GetError()); return false; }
-#ifdef _WIN32
+#ifdef WINDOW_MOUSE
         // Held from the first moment the window has the keyboard. Without
         // this the cursor walked out of the window as the player looked round,
         // and stopped turning the view at the screen's edge.
@@ -1947,7 +1956,7 @@ namespace
                 g.shown = true;
             }
             SDL_Event event;
-#ifdef _WIN32
+#ifdef WINDOW_MOUSE
             // A menu came up or went away since the last time round.
             if (g_mouse.used) HoldMouse();
 #endif
@@ -2018,7 +2027,7 @@ namespace
                         g.fullscreen = !g.fullscreen;
                     }
                 }
-#ifdef _WIN32
+#ifdef WINDOW_MOUSE
                 // F2 gives the cursor back without leaving the window -- to
                 // drag or resize it, say -- and takes it again. So does a
                 // click in the window, on the button's way up, so that the
@@ -2252,7 +2261,7 @@ const char* vk::PresenterStage(uint64_t& milliseconds, uint64_t& newestQueued)
 void vk::TakeMouse(bool menu, Mouse& out)
 {
     out = {};
-#ifdef _WIN32
+#ifdef WINDOW_MOUSE
     std::lock_guard lock(g_mouse.lock);
     g_mouse.pointing = menu;
     const float dx = std::exchange(g_mouse.dx, 0.0f), dy = std::exchange(g_mouse.dy, 0.0f);

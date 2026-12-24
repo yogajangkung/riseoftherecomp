@@ -1,6 +1,7 @@
 // Resolves: EDRAM copied out to a texture the title reads back, or the
 // finished frame copied out for the window.
 #include "renderer_state.h"
+#include "volume_chunks.h"
 #include "display_table.h"
 #include "host_read.h"
 #include "presenter.h"
@@ -78,6 +79,7 @@ namespace vk::renderer::detail
         resolved.volume = VK_NULL_HANDLE;
         resolved.volumeMemory = VK_NULL_HANDLE;
         resolved.volumeDepth = 0;
+        for (Reread& reread : resolved.reread) DestroyReread(reread);
     }
 
     // `scale` is the surface's the copy comes out of: a copy is as many times
@@ -331,6 +333,57 @@ namespace vk::renderer::detail
         return true;
     }
 
+    // A volume the title fills a slice a resolve (volume_chunks.h), of the
+    // size a fetch has shown one to have, wherever that one was. `slice` is
+    // the info's, 0 to 7; `from` has just been written and is readable by
+    // shaders, and is left so.
+    void WriteVolumeSlice(Resolved& from, uint32_t destination, uint32_t slice, uint32_t pitch,
+                          uint32_t texelBytes)
+    {
+        static volume_chunks::Chain chain;
+        VolumeShape shape;
+        for (const auto& [at, fetched] : g.fetchedVolume)
+            if (fetched.width == pitch) { shape = fetched; break; }
+        const uint32_t chunkBytes = shape.width * shape.height * texelBytes * 8;
+        if (!chunkBytes) return;
+        const uint32_t z = chain.Place(g.frames, destination, chunkBytes, shape.depth) + slice;
+        const uint32_t base = chain.base;
+        if (z >= shape.depth) return;
+        // The copy this frame wrote at the volume's own address holds the volume.
+        Resolved& into = base == destination ? from : ResolveCopyFor(base, false);
+        if (!into.image || into.writtenFrame != from.writtenFrame || into.format != from.format) return;
+        const bool fresh = !into.volume;
+        if (!MakeResolveVolume(into, shape)) return;
+        const VkImage source = from.image, volume = into.volume;
+        RecordBarrier(source, VK_IMAGE_ASPECT_COLOR_BIT,
+                      VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                      VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_READ_BIT,
+                      ReadStages(), VK_PIPELINE_STAGE_TRANSFER_BIT);
+        // The slices written before this one are kept.
+        RecordBarrier(volume, VK_IMAGE_ASPECT_COLOR_BIT,
+                      fresh ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                      VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                      0, VK_ACCESS_TRANSFER_WRITE_BIT, ReadStages(), VK_PIPELINE_STAGE_TRANSFER_BIT);
+        VkImageCopy copy{};
+        copy.srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
+        copy.dstSubresource = copy.srcSubresource;
+        copy.dstOffset = { 0, 0, int32_t(z) };
+        copy.extent = { std::min(from.width, shape.width) * into.scale,
+                        std::min(from.height, shape.height) * into.scale, 1 };
+        Record([=](VkCommandBuffer command) {
+            vkCmdCopyImage(command, source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                           volume, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+        });
+        RecordBarrier(volume, VK_IMAGE_ASPECT_COLOR_BIT,
+                      VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                      VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
+                      VK_PIPELINE_STAGE_TRANSFER_BIT, ReadStages());
+        RecordBarrier(source, VK_IMAGE_ASPECT_COLOR_BIT,
+                      VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                      VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_SHADER_READ_BIT,
+                      VK_PIPELINE_STAGE_TRANSFER_BIT, ReadStages());
+    }
+
     // With `into` just written and readable by shaders, and left so.
     void FillResolveVolume(Resolved& into, uint32_t destination, uint32_t pitch, uint32_t bytesLog2)
     {
@@ -375,7 +428,7 @@ namespace vk::renderer::detail
     }
 }
 
-#ifdef AW_TITLE
+#if defined(AW_TITLE) || defined(ROTTR_TITLE)
 namespace vk::renderer::detail
 {
     // Advanced Warfare's exposure is worked out by the processor: each frame
@@ -394,6 +447,11 @@ namespace vk::renderer::detail
     // the title still reads 16x16: each of its texels is written as the mean
     // of the texels drawn for it. Without it a match at 2x is the same
     // white wash.
+    //
+    // Rise of the Tomb Raider reads resolves back the same way: two floats of
+    // a 32x1 k_32_32_FLOAT target (sub_82499D60) and a 64x1 table of half
+    // floats it copies (sub_82CBA070). Those are written as drawn, a scaled
+    // block's first texel standing for it.
     constexpr uint32_t kLuminanceFormat = 36;       // k_32_FLOAT
     constexpr uint32_t kLuminanceTexels = 1024;     // the most one copy holds, in the title's texels
     constexpr uint32_t kLuminanceCopies = 16;       // two a frame, a few frames in flight
@@ -402,6 +460,7 @@ namespace vk::renderer::detail
     {
         uint32_t destination = 0, pitch = 0, x = 0, y = 0, width = 0, height = 0, endian = 0;
         uint32_t scale = 1;         // how many times wider and taller the copy is than the title's rectangle
+        uint32_t words = 1;         // dwords a texel
         uint32_t place = 0;         // which of the buffer's kLuminanceCopies
         uint32_t slot = 0;
         uint64_t serial = 0, frame = 0;
@@ -409,7 +468,7 @@ namespace vk::renderer::detail
     std::vector<LuminanceCopy> g_luminanceCopies;
 
     // One copy's room in the buffer: the title's texels at the renderer's scale.
-    size_t LuminancePlaceBytes() { return size_t(kLuminanceTexels) * g.scale * g.scale * 4; }
+    size_t LuminancePlaceBytes() { return size_t(kLuminanceTexels) * g.scale * g.scale * 8; }
 
     bool MakeLuminanceBack()
     {
@@ -453,6 +512,17 @@ namespace vk::renderer::detail
             uint8_t* texture = guest::Base() + kernel::FromPhysical(copy.destination);
             const uint8_t* from = g.luminanceBackMapped + size_t(copy.place) * LuminancePlaceBytes();
             const size_t row = size_t(copy.width) * copy.scale;
+            if (copy.words == 2)
+            {
+                for (uint32_t y = 0; y < copy.height; y++)
+                    for (uint32_t x = 0; x < copy.width; x++)
+                        CopySwapped(texture + gpu::TiledOffset2D(int32_t(copy.x + x), int32_t(copy.y + y),
+                                                                 copy.pitch, 3),
+                                    from + (size_t(y) * row + x) * copy.scale * 8, 8, copy.endian);
+                g.luminanceWrites++;
+                g.luminanceFramesLate += g.frames - copy.frame;
+                continue;
+            }
             // What the title is given, said now and then: an exposure that is
             // wrong on one driver shows here as a luminance unlike another's.
             float lo = 1e30f, hi = -1e30f, total = 0.0f;
@@ -505,13 +575,20 @@ namespace vk::renderer::detail
     // own copy; the rectangle is in the title's texels and `scale` is the
     // surface's. A copy with no place free in the buffer is left out: the
     // title keeps the luminance it last got.
-    void ReadLuminanceBack(VkImage image, const gpu::RegisterFile& r, uint32_t x, uint32_t y,
-                           uint32_t width, uint32_t height, uint32_t scale)
+    void ReadLuminanceBack(VkImage image, VkFormat source, const gpu::RegisterFile& r, uint32_t x,
+                           uint32_t y, uint32_t width, uint32_t height, uint32_t scale)
     {
         const gpu::CopyDestInfo info{ r[gpu::RB_COPY_DEST_INFO] };
         const gpu::CopyDestPitch pitch{ r[gpu::RB_COPY_DEST_PITCH] };
-        if (info.Format() != kLuminanceFormat || width * height > kLuminanceTexels || scale > g.scale ||
-            !MakeLuminanceBack())
+#ifdef AW_TITLE
+        const uint32_t words = source == VK_FORMAT_R32_SFLOAT && info.Format() == kLuminanceFormat ? 1 : 0;
+#else
+        // k_32_32_FLOAT and k_16_16_16_16_FLOAT, each from a surface of the same.
+        const uint32_t words = !info.ExpBias() && !info.Swap() &&
+            ((info.Format() == 37 && source == VK_FORMAT_R32G32_SFLOAT) ||
+             (info.Format() == 32 && source == VK_FORMAT_R16G16B16A16_SFLOAT)) ? 2 : 0;
+#endif
+        if (!words || width * height > kLuminanceTexels || scale > g.scale || !MakeLuminanceBack())
             return;
         uint32_t place = 0;
         const auto taken = [&](const LuminanceCopy& copy) { return copy.place == place; };
@@ -535,7 +612,8 @@ namespace vk::renderer::detail
                                  0, nullptr);
         });
         g_luminanceCopies.push_back({ r[gpu::RB_COPY_DEST_BASE] & ~0xFFFu, pitch.Pitch(), x, y, width, height,
-                                      info.Endian(), scale, place, g.slot, g.submissionSerial + 1, g.frames });
+                                      info.Endian(), scale, words, place, g.slot, g.submissionSerial + 1,
+                                      g.frames });
     }
 }
 #endif
@@ -546,7 +624,7 @@ void vk::renderer::Resolve(const gpu::RegisterFile& r)
 {
     Stopwatch watch(g.resolveNanoseconds);
     if (!g.device) return;
-#ifdef AW_TITLE
+#if defined(AW_TITLE) || defined(ROTTR_TITLE)
     DeliverLuminance();
 #endif
     g.resolveEpoch++;
@@ -555,7 +633,7 @@ void vk::renderer::Resolve(const gpu::RegisterFile& r)
     ScissorOf(r, rect);
     const uint32_t destination = r[gpu::RB_COPY_DEST_BASE] & ~0xFFFu;
     const gpu::SurfaceInfo surface{ r[gpu::RB_SURFACE_INFO] };
-    const gpu::ColorInfo colour{ r[gpu::RB_COLOR_INFO] };
+    const gpu::ColorInfo colour = SourceColour(r, control);
     // The title reads the scene's depth back as an ordinary texture: a soft
     // particle fades where it meets geometry, and one that cannot find the depth
     // does not fade at all. Skipping this resolve is why the sprites are opaque
@@ -612,7 +690,7 @@ void vk::renderer::Resolve(const gpu::RegisterFile& r)
         const gpu::CopyDestInfo destInfo{ r[gpu::RB_COPY_DEST_INFO] };
         const uint32_t texelBytes = std::max(1u, gpu::TextureFormatOf(destInfo.Format()).bitsPerBlock / 8);
         const uint32_t rowBytes = destPitch.Pitch() * texelBytes;
-        uint32_t surfaceBase = destination, row = 0;
+        uint32_t surfaceBase = destination, row = 0, column = 0;
         for (const auto& [base, known] : g.resolveSurfaces)
             if (known.frame == g.frames && base < destination &&
                 destination - base < known.bytes && known.rowBytes == rowBytes && rowBytes &&
@@ -622,6 +700,22 @@ void vk::renderer::Resolve(const gpu::RegisterFile& r)
                 row = (destination - base) / rowBytes;
                 break;
             }
+#if defined(ROTTR_TITLE)
+        // Rise of the Tomb Raider's lights share one 3072x2048 of six maps, three
+        // side by side, and the one at the surface's base is resolved last: the
+        // base is known from the frame before. A tile of 32x32 texels is 4 KB.
+        for (const auto& [base, known] : g.resolveSurfaces)
+        {
+            const uint32_t into = destination - base, across = destPitch.Pitch() / 32;
+            if (known.frame + 1 < g.frames || base >= destination || into >= known.bytes ||
+                known.rowBytes != rowBytes || !across || texelBytes != 4 || into % 4096)
+                continue;
+            surfaceBase = base;
+            row = into / 4096 / across * 32;
+            column = into / 4096 % across * 32;
+            break;
+        }
+#endif
         if (surfaceBase == destination && rowBytes)
             g.resolveSurfaces[destination] = { rowBytes * std::min(destPitch.Height(), 8192u),
                                                rowBytes, g.frames };
@@ -632,7 +726,7 @@ void vk::renderer::Resolve(const gpu::RegisterFile& r)
         // from the draw scissor rounded down to 8, which moves with the camera;
         // writing them at row 0 moved every shadow the atlas casts by that many
         // texels, and by a different amount as the view turned.
-        const uint32_t destX = uint32_t(rect.offset.x);
+        const uint32_t destX = column + uint32_t(rect.offset.x);
         const uint32_t destY = row + uint32_t(rect.offset.y);
 
         Resolved& into = ResolveCopyFor(surfaceBase, true);
@@ -649,7 +743,7 @@ void vk::renderer::Resolve(const gpu::RegisterFile& r)
         // would lose what the frame's earlier resolves put there. A copy
         // landing further down, or into such an image, goes through the
         // surface's twin.
-        const bool direct = from->samples != VK_SAMPLE_COUNT_1_BIT && row == 0 &&
+        const bool direct = from->samples != VK_SAMPLE_COUNT_1_BIT && row == 0 && column == 0 &&
                             (firstThisFrame || into.attachmentView);
         if (!destination || !width || !height ||
             !MakeResolveImage(into, imageWidth, imageHeight, from->scale, from->format, true, firstThisFrame,
@@ -755,7 +849,17 @@ void vk::renderer::Resolve(const gpu::RegisterFile& r)
                          uint32_t(ColourFormatFor(colour.Format())),
                          surface.MsaaSamples(), false,
                          PassScale(r[gpu::RB_DEPTH_INFO], surface.MsaaSamples()) };
-    Target* source = FindTarget(sourceKey);
+    Target* source = FindColour(sourceKey);
+    // Drawn as 2_10_10_10_FLOAT and resolved as 2_10_10_10, as its bits (FillFloat10).
+    bool float10 = false;
+    if constexpr (T_RESOLVES_REREAD)
+        if (!source && colour.Format() == 2)
+        {
+            TargetKey drawn = sourceKey;
+            drawn.format = uint32_t(ColourFormatFor(3));
+            source = FindTarget(drawn);
+            if (source) { sourceKey = drawn; float10 = true; }
+        }
     // A surface drawn with one sample a pixel and resolved as a multisampled
     // one is copied out at half its size: the resolve's average of a pixel's
     // samples is then of neighbouring pixels (4x halves the columns and the
@@ -773,9 +877,17 @@ void vk::renderer::Resolve(const gpu::RegisterFile& r)
         single.samples = 0;
         single.pitch = surface.Pitch() << (surface.MsaaSamples() == 2 ? 1 : 0);
         single.scale = PassScale(r[gpu::RB_DEPTH_INFO], 0);
-        Target* const drawn = FindTarget(single);
+        Target* drawn = FindColour(single);
+        bool bits = false;
+        if (T_RESOLVES_REREAD && !drawn && colour.Format() == 2)
+        {
+            single.format = uint32_t(ColourFormatFor(3));
+            drawn = FindTarget(single);
+            bits = drawn != nullptr;
+        }
         if (drawn && Stretches(drawn->format, false))
         {
+            float10 = bits;
             source = drawn;
             sourceKey = single;
             across = surface.MsaaSamples() == 2 ? 2 : 1;
@@ -790,6 +902,17 @@ void vk::renderer::Resolve(const gpu::RegisterFile& r)
     g.resolves++;
 
     EndPass();
+    // A resolve copies a surface's bits, on the gamma curve: out of the
+    // 8_8_8_8 image. Some of the title's fetches undo the curve, some do not.
+    if constexpr (T_GAMMA_LINEAR)
+        if (sourceKey.format == uint32_t(ColourFormatFor(1)))
+        {
+            sourceKey.format = uint32_t(ColourFormatFor(0));
+            Target* const bits = EnsureTarget(sourceKey, source->width, source->height, 0);
+            if (!bits) { SubmitIfFilling(); return; }
+            TakeFromTwin(sourceKey, *bits);
+            source = bits;
+        }
     PassTimesMark("at a colour resolve's start");
     source->rowsRead = std::max(source->rowsRead, (uint32_t(rect.offset.y) + rect.extent.height) * down);
 
@@ -808,8 +931,17 @@ void vk::renderer::Resolve(const gpu::RegisterFile& r)
     uint32_t surfaceWidth = destPitch.Pitch() ? std::min(destPitch.Pitch(), 4096u)
                                               : destX + rect.extent.width;
     if (auto fetched = g.fetchedWidth.find(destination);
-        fetched != g.fetchedWidth.end() && fetched->second > destX && fetched->second < surfaceWidth)
+        // Short of what is resolved by more than its rounding, it was another texture's at this address.
+        fetched != g.fetchedWidth.end() && fetched->second > destX && fetched->second < surfaceWidth &&
+        destX + rect.extent.width < fetched->second + 32)
         surfaceWidth = fetched->second;
+#if defined(ROTTR_TITLE)
+    // Not fetched yet: as wide as what is resolved, where the pitch is that
+    // rounded up. This title draws tables 8 wide once and never again.
+    else if (fetched == g.fetchedWidth.end() && destX + rect.extent.width < surfaceWidth &&
+             surfaceWidth - (destX + rect.extent.width) < 32)
+        surfaceWidth = destX + rect.extent.width;
+#endif
     const uint32_t surfaceHeight = destPitch.Height() ? std::min(destPitch.Height(), 4096u)
                                                       : destY + rect.extent.height;
     const auto room = [](uint32_t size, uint32_t at) { return size > at ? size - at : 0u; };
@@ -829,6 +961,9 @@ void vk::renderer::Resolve(const gpu::RegisterFile& r)
     }
     into.writtenFrame = g.frames;
     into.from = sourceKey;
+    // The copy is made as the surface holds it, and scaled where it is fetched.
+    into.exponent = gpu::CopyDestInfo{ r[gpu::RB_COPY_DEST_INFO] }.ExpBias() +
+                    colour.ExpBias() - colour.OutputExponent();
     // After the draws that sampled this copy's last contents.
     RecordBarrier(into.image, VK_IMAGE_ASPECT_COLOR_BIT,
                   VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
@@ -891,9 +1026,9 @@ void vk::renderer::Resolve(const gpu::RegisterFile& r)
                                intoImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
             });
         }
-#ifdef AW_TITLE
-        if (source->format == VK_FORMAT_R32_SFLOAT)
-            ReadLuminanceBack(sourceImage, r, destX, destY, width, height, source->scale);
+#if defined(AW_TITLE) || defined(ROTTR_TITLE)
+        if (across * down == 1)
+            ReadLuminanceBack(sourceImage, source->format, r, destX, destY, width, height, source->scale);
 #endif
         EndReadingColour(*source);
     }
@@ -905,7 +1040,14 @@ void vk::renderer::Resolve(const gpu::RegisterFile& r)
     {
         const gpu::CopyDestInfo destInfo{ r[gpu::RB_COPY_DEST_INFO] };
         const uint32_t texelBytes = std::max(1u, gpu::TextureFormatOf(destInfo.Format()).bitsPerBlock / 8);
-        FillResolveVolume(into, destination, destPitch.Pitch(), uint32_t(std::countr_zero(texelBytes)));
+        if (destInfo.IsArray()) WriteVolumeSlice(into, destination, destInfo.Slice(), destPitch.Pitch(), texelBytes);
+        else FillResolveVolume(into, destination, destPitch.Pitch(), uint32_t(std::countr_zero(texelBytes)));
+    }
+    if constexpr (T_RESOLVES_REREAD)
+    {
+        FillReread(into, destination, gpu::CopyDestInfo{ r[gpu::RB_COPY_DEST_INFO] }.Format(), destPitch.Pitch(), height);
+        into.reread[2].current = false;
+        if (float10) FillFloat10(into);
     }
     PassTimesMark("colour resolve %ux%u %ux", width * source->scale, height * source->scale, unsigned(source->samples));
     if (DumpingResolves()) DumpResolve(into, destination, sourceKey);
@@ -938,6 +1080,8 @@ namespace
 void vk::renderer::Swap(uint32_t frontBuffer, [[maybe_unused]] void (*deliver)(uint32_t tag, uint64_t samples))
 {
     if (!g.device) return;
+    // An export is loaded in the frame that made it, or not at all.
+    g.unwritten.clear();
     auto found = g.resolvedTo.find(frontBuffer & ~0xFFFu);
     if (found == g.resolvedTo.end()) return;
     Resolved& frame = found->second.copies[found->second.newest];

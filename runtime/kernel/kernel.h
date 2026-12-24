@@ -103,6 +103,9 @@ namespace kernel
     // call that completes inline still has to mark it finished and signal the
     // event the caller may be waiting on.
     void CompleteOverlapped(uint32_t address, uint32_t result);
+    // As the console does it: pending when the call returns, and completed a
+    // moment later. For a title that takes an answer already there for a refusal.
+    void CompleteOverlappedLater(uint32_t address, uint32_t result, uint32_t extendedError, uint32_t length);
     // The same, for a call that failed: the caller reads `result` from the
     // block, and why from its extended error.
     void CompleteOverlappedEx(uint32_t address, uint32_t result, uint32_t extendedError,
@@ -165,6 +168,8 @@ namespace kernel
     // those from `next` on that fit in the buffer, moves `next` past them and
     // returns how many.
     uint32_t ListDownloadedContent(uint32_t buffer, uint32_t bufferSize, size_t& next);
+    // The same for the packages the title has saved (SaveRoot).
+    uint32_t ListSavedContent(uint32_t buffer, uint32_t bufferSize, size_t& next);
     // A map or mission file of the player's packages, the package's name as
     // the console shows it, and which of its packs the title takes the
     // file's drive for (0 where that is not known).

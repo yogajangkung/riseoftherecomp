@@ -250,6 +250,30 @@ PPC_FUNC(__imp__ExCreateThread)
     ctx.r3.u64 = X_STATUS_SUCCESS;
 }
 
+// (ThreadId, KTHREAD*): the thread's object, as ExCreateThread numbered it. The main thread (id 1) has none here.
+PPC_FUNC(__imp__ObLookupThreadByThreadId)
+{
+    std::shared_ptr<GuestThread> t;
+    {
+        std::lock_guard held(g_threadsLock);
+        if (auto found = g_threads.find(ctx.r3.u32); found != g_threads.end()) t = found->second.lock();
+    }
+    if (auto* out = GuestPtr<be32>(ctx.r4.u32)) *out = t ? HeaderOf(t) : 0;
+    ctx.r3.u64 = t ? X_STATUS_SUCCESS : X_STATUS_INVALID_PARAMETER;
+}
+
+// (Object, Handle*): another handle to an object known by its header.
+PPC_FUNC(__imp__ObOpenObjectByPointer)
+{
+    auto object = ObjectAt(ctx.r3.u32);
+    auto* out = GuestPtr<be32>(ctx.r4.u32);
+    if (out) *out = object ? InsertHandle(object, crash::CurrentThreadName(), uint32_t(ctx.lr)) : 0;
+    ctx.r3.u64 = object && out ? X_STATUS_SUCCESS : X_STATUS_INVALID_PARAMETER;
+}
+
+// The host scheduler's boost is its own; "was not disabled" is the answer before.
+PPC_FUNC(__imp__KeSetDisableBoostThread) { ctx.r3.u64 = 0; }
+
 PPC_FUNC(__imp__NtResumeThread)
 {
     auto t = LookupHandleAs<GuestThread>(ctx.r3.u32);

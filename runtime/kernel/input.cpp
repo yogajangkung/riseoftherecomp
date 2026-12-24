@@ -49,6 +49,10 @@
 #ifdef _WIN32
 #include <windows.h>
 #endif
+// WASD and the mouse: on Windows, and for Rise of the Tomb Raider everywhere.
+#if defined(_WIN32) || defined(ROTTR_TITLE)
+#define KEYS_AND_MOUSE 1
+#endif
 
 namespace
 {
@@ -183,6 +187,22 @@ namespace
     // open, since that is what gives SDL a focused surface to read keys from.
 #ifdef MW2_USE_SDL
     struct Key { SDL_Scancode code; uint16_t bit; };
+#if defined(ROTTR_TITLE)
+    // Listed for the player in KONTROL.md.
+    constexpr Key kKeys[] = {
+        { SDL_SCANCODE_SPACE, BTN_A },
+        { SDL_SCANCODE_LCTRL, BTN_B },        { SDL_SCANCODE_C, BTN_B }, { SDL_SCANCODE_BACKSPACE, BTN_B },
+        { SDL_SCANCODE_E, BTN_X },            { SDL_SCANCODE_F, BTN_Y },
+        { SDL_SCANCODE_Q, BTN_LB },           { SDL_SCANCODE_R, BTN_RB },
+        { SDL_SCANCODE_LSHIFT, BTN_LTHUMB },  { SDL_SCANCODE_V, BTN_RTHUMB },
+        { SDL_SCANCODE_UP, BTN_DPAD_UP },     { SDL_SCANCODE_DOWN, BTN_DPAD_DOWN },
+        { SDL_SCANCODE_LEFT, BTN_DPAD_LEFT }, { SDL_SCANCODE_RIGHT, BTN_DPAD_RIGHT },
+        { SDL_SCANCODE_1, BTN_DPAD_UP },      { SDL_SCANCODE_2, BTN_DPAD_RIGHT },
+        { SDL_SCANCODE_3, BTN_DPAD_DOWN },    { SDL_SCANCODE_4, BTN_DPAD_LEFT },
+        { SDL_SCANCODE_RETURN, BTN_START },   { SDL_SCANCODE_TAB, BTN_BACK },
+        { SDL_SCANCODE_HOME, signin::kGuide },
+    };
+#else
     constexpr Key kKeys[] = {
         { SDL_SCANCODE_RETURN, BTN_START },
         { SDL_SCANCODE_TAB, BTN_BACK },       { SDL_SCANCODE_BACKSPACE, BTN_BACK },
@@ -199,6 +219,7 @@ namespace
         { SDL_SCANCODE_LSHIFT, BTN_LTHUMB },
         { SDL_SCANCODE_4, BTN_LB },           { SDL_SCANCODE_G, BTN_RB },
     };
+#endif
 
     uint16_t KeyboardButtons()
     {
@@ -242,7 +263,7 @@ namespace
         return menu ? BTN_B : BTN_START;
     }
 
-#ifdef _WIN32
+#ifdef KEYS_AND_MOUSE
     // WASD and the mouse on user 0's sticks and triggers: Windows only, and
     // only while the game's window has the keyboard (XamInputGetState).
     void KeyboardMoveAxes(int16_t& lx, int16_t& ly)
@@ -279,6 +300,9 @@ namespace
             turn = now + kHalf;
         }
         if (!down || !waiting) return 0;
+#if defined(ROTTR_TITLE)
+        return waiting > 0 ? BTN_DPAD_UP : BTN_DPAD_DOWN;   // Y is a blow here
+#endif
         return !menu ? BTN_Y : waiting > 0 ? BTN_DPAD_UP : BTN_DPAD_DOWN;
     }
 
@@ -548,7 +572,7 @@ namespace
     // keys count, and when, is still XamInputGetState's business.
     bool KeyboardStandsIn()
     {
-#ifdef _WIN32
+#ifdef KEYS_AND_MOUSE
         return SDL_WasInit(SDL_INIT_VIDEO) != 0;
 #else
         return false;
@@ -920,11 +944,15 @@ PPC_FUNC(__imp__XamInputGetState)
         {
             const bool menu = MenuUp(base);
             b |= EscapeButton(menu);
-#ifdef _WIN32
+#ifdef KEYS_AND_MOUSE
             // The mouse answers only while the window has it, a scripted one
             // whenever the script says. Under the scoreboard it is the
             // world's, as the controller is.
             b |= MouseInputs(ctx, base, menu && !menu_pointer::OverWorld(base), triggers, axes[2], axes[3]);
+#endif
+#if defined(ROTTR_TITLE)
+            KeyboardMoveAxes(axes[0], axes[1]);     // SDL's keys are this window's alone
+#elif defined(_WIN32)
             // The keyboard stands in for a pad on Windows, and only
             // while the game's window has the keyboard: GetAsyncKeyState
             // answers for the whole desktop, and keys typed into another

@@ -72,6 +72,7 @@ namespace gpu
         RB_COLORCONTROL         = 0x2202,
         PA_CL_CLIP_CNTL         = 0x2204,   // bit 16: the title has clipping off
         PA_SU_SC_MODE_CNTL      = 0x2205,
+        PA_SU_VTX_CNTL          = 0x2302,
         PA_CL_VTE_CNTL          = 0x2206,
         RB_MODECONTROL          = 0x2208,
         RB_BLENDCONTROL1        = 0x2209,
@@ -130,6 +131,11 @@ namespace gpu
         uint32_t BaseTile() const { return value & 0xFFF; }
         uint32_t Format() const   { return (value >> 16) & 0xF; }
         int32_t  ExpBias() const  { return int32_t(value << 6) >> 26; }
+        // The exponent a shader's output is stored with. 16_16 and 16_16_16_16
+        // hold -32 to 32, and the host's signed-normalized image -1 to 1.
+        // shortcut: alpha is scaled with the rest, so a blend by the source's
+        // alpha in such a target is weaker than the console's, as Xenia's is.
+        int32_t  OutputExponent() const { return ExpBias() - (Format() == 4 || Format() == 5 ? 5 : 0); }
     };
 
     struct DepthInfo

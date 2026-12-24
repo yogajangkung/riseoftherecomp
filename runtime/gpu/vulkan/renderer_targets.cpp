@@ -1,9 +1,11 @@
 // EDRAM surfaces as Vulkan images: making them, reading them back, the
 // rendering instances they are drawn in, and clearing them.
 #include "renderer_state.h"
+#include "pwl_gamma.h"
 #include "../../log.h"
 
 #include <algorithm>
+#include <cmath>
 
 #ifdef MW2_HAVE_VULKAN
 
@@ -80,13 +82,21 @@ namespace vk::renderer::detail
     {
         switch (format)
         {
-        case 0: case 1: return VK_FORMAT_R8G8B8A8_UNORM;   // 8_8_8_8 and gamma
+        case 1: if constexpr (T_GAMMA_LINEAR) return VK_FORMAT_R16G16B16A16_UNORM; [[fallthrough]];
+        case 0: return VK_FORMAT_R8G8B8A8_UNORM;   // 8_8_8_8 and gamma
         // 10 is 2_10_10_10 blended at a higher precision: the same tiles and
         // the same bits. Black Ops III draws its depth and the weapon into
         // 2 and the world into 10, one surface, and with an image for each
         // (10 was an 8_8_8_8 one) what a clear named as 2 never reached the
         // world's.
-        case 2: case 3: case 10: case 12: return VK_FORMAT_A2B10G10R10_UNORM_PACK32;
+#if defined(ROTTR_TITLE)
+        // 2_10_10_10_FLOAT holds 0 to 31.875, and this title's scene reaches
+        // 15 in it: cut at one, nothing bright is left to tone map.
+        case 3: case 12: return VK_FORMAT_R16G16B16A16_SFLOAT;
+#else
+        case 3: case 12:
+#endif
+        case 2: case 10: return VK_FORMAT_A2B10G10R10_UNORM_PACK32;
         case 4:  return VK_FORMAT_R16G16_SNORM;
         case 5:  return VK_FORMAT_R16G16B16A16_SNORM;
         case 6:  return VK_FORMAT_R16G16_SFLOAT;
@@ -305,13 +315,39 @@ namespace vk::renderer::detail
             value.float32[3] = ((packed >> 24) & 0xFF) / 255.0f;
             return value;
         }
+
+        // And as 2_10_10_10_FLOAT does: red lowest, each colour a 3-bit
+        // exponent over a 7-bit mantissa.
+        VkClearColorValue Float10Of(uint32_t packed)
+        {
+            VkClearColorValue value{};
+            for (uint32_t i = 0; i < 3; i++)
+            {
+                const uint32_t bits = (packed >> (i * 10)) & 0x3FF, exponent = bits >> 7;
+                value.float32[i] = std::ldexp(float(bits & 0x7F) / 128.0f + (exponent ? 1.0f : 0.0f),
+                                              int(std::max(exponent, 1u)) - 3);
+            }
+            value.float32[3] = float(packed >> 30) / 3.0f;
+            return value;
+        }
+
+        // What an image of `format` holds for those 32 bits.
+        VkClearColorValue ClearValueOf(VkFormat format, uint32_t packed)
+        {
+            if (format == VK_FORMAT_R16G16B16A16_SFLOAT) return Float10Of(packed);
+            VkClearColorValue value = ColourOf(packed);
+            if (format == VK_FORMAT_R16G16B16A16_UNORM)   // T_GAMMA_LINEAR
+                for (uint32_t i = 0; i < 3; i++) value.float32[i] = pwl::Linear(value.float32[i]);
+            return value;
+        }
     }
 
     // A colour target filled with one value, outside any pass. `packed` is
-    // the colour as the 8_8_8_8 family stores it (ColourOf).
+    // the colour as the 8_8_8_8 family stores it (ColourOf), or the float ten
+    // bits where the target holds those.
     void ClearColour(Target& target, uint32_t packed)
     {
-        const VkClearColorValue value = ColourOf(packed);
+        const VkClearColorValue value = ClearValueOf(target.format, packed);
         {
             VkClearValue clear{};
             clear.color = value;
@@ -368,7 +404,11 @@ namespace vk::renderer::detail
         {
             if (target.depth || key.baseTile != baseTile) continue;
             // The formats whose 32 bits ClearColour reads.
-            if (target.format != VK_FORMAT_R8G8B8A8_UNORM) continue;
+            // A float one with as many tiles a row (below) is 2_10_10_10_FLOAT:
+            // a surface of 64 bits a sample has twice the tiles.
+            const bool float10 = T_COLOUR_CLEARS && target.format == VK_FORMAT_R16G16B16A16_SFLOAT;
+            if (target.format != VK_FORMAT_R8G8B8A8_UNORM && target.format != VK_FORMAT_R16G16B16A16_UNORM && !float10)
+                continue;
             // A tile is 80 samples by 16; 2x doubles the rows, 4x the columns too.
             const uint32_t wide = key.samples == 2 ? 1 : 0, tall = key.samples ? 1 : 0;
             if (((key.pitch << wide) + 79) / 80 != tilesPerRow) continue;
@@ -385,7 +425,7 @@ namespace vk::renderer::detail
             else
             {
                 VkClearValue value{};
-                value.color = ColourOf(packed);
+                value.color = ClearValueOf(target.format, packed);
                 if (!ClearArea(target, value, { { 0, 0 }, { width * target.scale, height * target.scale } })) continue;
                 cleared.part++;
             }
@@ -400,6 +440,28 @@ namespace vk::renderer::detail
     {
         auto found = g.targets.find(key);
         return found == g.targets.end() ? nullptr : &found->second;
+    }
+
+    // The same for a colour surface to be copied out. 8_8_8_8 and its gamma
+    // form are the same tiles and two images under T_GAMMA_LINEAR, and the
+    // title resolves as the one what it drew as the other: the one drawn into
+    // last, which `key` then names.
+    Target* FindColour(TargetKey& key)
+    {
+        Target* found = FindTarget(key);
+        if constexpr (T_GAMMA_LINEAR)
+        {
+            const uint32_t plain = uint32_t(ColourFormatFor(0)), gamma = uint32_t(ColourFormatFor(1));
+            if (key.format != plain && key.format != gamma) return found;
+            TargetKey twin = key;
+            twin.format = key.format == plain ? gamma : plain;
+            if (Target* other = FindTarget(twin); other && (!found || other->lastDraw > found->lastDraw))
+            {
+                key = twin;
+                return other;
+            }
+        }
+        return found;
     }
 
     void DestroySingle(Target& target)
@@ -419,6 +481,7 @@ namespace vk::renderer::detail
         if (target.image) vkDestroyImage(g.device, target.image, nullptr);
         if (target.memory) vkFreeMemory(g.device, target.memory, nullptr);
         DestroySingle(target);
+        DestroyReread(target.twin);
     }
 
     // The single-sampled twin of a multisampled target, made on first use. A
@@ -839,7 +902,8 @@ namespace vk::renderer::detail
         g.legacyRenderPasses.clear();
     }
 
-    void BeginRendering(Target& colour, const Target* depth, uint32_t width, uint32_t height)
+    void BeginRendering(Target& colour, const Target* depth, uint32_t width, uint32_t height,
+                        const std::array<Target*, 3>& extra)
     {
         if (g.currentColour || g.currentDepth) PassTimesEndedBy("instances opened on other targets than the one open");
         EndPass();
@@ -898,6 +962,11 @@ namespace vk::renderer::detail
             }
         }
         g.pass = PassBegin{ colourView, depthView, area, legacyPass, legacyFb };
+        for (uint32_t i = 0; i < 3; i++)
+        {
+            g.currentExtra[i] = g.pass.extra[i] = extra[i] ? extra[i]->view : VK_NULL_HANDLE;
+            if (extra[i]) g.pass.extras = i + 1;
+        }
         Record([begin = g.pass](VkCommandBuffer command) { begin(command); });
         g.passUnsure = false;
         g.currentScale = colour.scale;
@@ -953,8 +1022,11 @@ namespace vk::renderer::detail
             VkRenderingInfoKHR info{ VK_STRUCTURE_TYPE_RENDERING_INFO_KHR };
             info.renderArea.extent = area;
             info.layerCount = 1;
-            info.colorAttachmentCount = 1;
-            info.pColorAttachments = &colourAttachment;
+            VkRenderingAttachmentInfoKHR colours[4] = { colourAttachment, colourAttachment,
+                                                        colourAttachment, colourAttachment };
+            for (uint32_t i = 0; i < 3; i++) colours[i + 1].imageView = this->extra[i];
+            info.colorAttachmentCount = 1 + extras;
+            info.pColorAttachments = colours;
             info.pDepthAttachment = depth ? &depthAttachment : nullptr;
             info.pStencilAttachment = depth ? &depthAttachment : nullptr;
             dispatch.beginRendering(command, &info);
@@ -980,12 +1052,17 @@ namespace vk::renderer::detail
         if (control.ClearsColor())
         {
             const gpu::SurfaceInfo surface{ r[gpu::RB_SURFACE_INFO] };
-            const gpu::ColorInfo colour{ r[gpu::RB_COLOR_INFO] };
-            if (Target* target = FindTarget({ colour.BaseTile(), surface.Pitch(),
-                                              uint32_t(ColourFormatFor(colour.Format())),
-                                              surface.MsaaSamples(), false,
-                                              PassScale(r[gpu::RB_DEPTH_INFO], surface.MsaaSamples()) }))
+            const gpu::ColorInfo colour = SourceColour(r, control);
+            TargetKey key{ colour.BaseTile(), surface.Pitch(), uint32_t(ColourFormatFor(colour.Format())),
+                           surface.MsaaSamples(), false,
+                           PassScale(r[gpu::RB_DEPTH_INFO], surface.MsaaSamples()) };
+            if (Target* target = FindColour(key))
                 ClearColour(*target, r[gpu::RB_COLOR_CLEAR]);
+            if (T_GAMMA_LINEAR && colour.Format() < 2)   // the same tiles' other image
+            {
+                key.format = uint32_t(ColourFormatFor(key.format == uint32_t(ColourFormatFor(0))));
+                if (Target* target = FindTarget(key)) ClearColour(*target, r[gpu::RB_COLOR_CLEAR]);
+            }
         }
 
         if (control.ClearsDepth())

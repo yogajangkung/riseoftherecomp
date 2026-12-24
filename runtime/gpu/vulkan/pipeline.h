@@ -145,6 +145,8 @@ namespace vk::pipeline
     // MW2_HOST_ORDER=0 keeps the exchange in the shaders.
     bool     HostOrderVertices();
     void     ArenaHasShadow(bool has);
+    // Whether the device has a geometry stage (shaders/rect.geom).
+    bool     GeometryShaders();
     // Whether vertex shaders read the arena through texel buffer views too
     // (shader::VertexArena::Texels, set 2's last two bindings, draw table
     // entries of bindings::kTableTexelWords): by default on an Adreno under

@@ -41,6 +41,7 @@ bool     vk::pipeline::SubgroupPixelRecords() { return false; }
 uint32_t vk::pipeline::ImageCount() { return vk::bindings::kImageCount; }
 bool     vk::pipeline::UniformPixelConstants() { return false; }
 bool     vk::pipeline::HostOrderVertices() { return false; }
+bool     vk::pipeline::GeometryShaders() { return false; }
 bool     vk::pipeline::VertexTexels() { return false; }
 bool     vk::pipeline::PixelTexels() { return false; }
 bool     vk::pipeline::FinitePosition() { return false; }
@@ -169,6 +170,7 @@ namespace
         // (device_commands.h).
         vk::device_commands::Route route;
         bool textureCompressionBC = false;
+        bool geometryShader = false;
         bool subgroupPixelRecords = false;
         uint32_t imageCount = vk::bindings::kImageCount;
         bool uniformPixelConstants = false;
@@ -377,6 +379,11 @@ bool vk::pipeline::CreateDevice(void* physicalDevice, uint32_t family, uint32_t 
     // returns zero or something in bounds, and the draw is merely wrong. Xenia
     // asks for the same thing for the same reason.
     enabled.robustBufferAccess = supported.robustBufferAccess;
+    // For rectangle lists whose fourth corner no vertex data gives.
+    enabled.geometryShader = supported.geometryShader;
+    enabled.independentBlend = supported.independentBlend; // MRT targets blend and mask apart
+    enabled.vertexPipelineStoresAndAtomics = supported.vertexPipelineStoresAndAtomics;
+    g.geometryShader = supported.geometryShader;
     if (!supported.robustBufferAccess)
     {
         LOGW("vulkan: the device offers no robust buffer access; an out-of-range vertex"
@@ -1951,6 +1958,7 @@ uint32_t vk::pipeline::ApiVersion() { return g.route.Effective(); }
 bool     vk::pipeline::TextureCompressionBC() { return g.textureCompressionBC; }
 bool     vk::pipeline::SubgroupPixelRecords() { return g.subgroupPixelRecords; }
 uint32_t vk::pipeline::ImageCount() { return g.imageCount; }
+bool     vk::pipeline::GeometryShaders() { return g.geometryShader; }
 bool     vk::pipeline::UniformPixelConstants() { return g.uniformPixelConstants; }
 bool     vk::pipeline::HostOrderVertices()
 {

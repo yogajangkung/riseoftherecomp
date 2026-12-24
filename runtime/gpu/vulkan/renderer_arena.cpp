@@ -588,6 +588,26 @@ namespace vk::renderer::detail
         return (uint64_t(lowest) << 32) | highest;
     }
 
+    const Export* ExportAt(uint32_t address)
+    {
+        // The newest first: one address is exported to again and again.
+        for (auto it = g.exports.rbegin(); it != g.exports.rend(); ++it)
+            if (address >= it->low && address < it->high) return &*it;
+        return nullptr;
+    }
+
+    bool ReadsExports(const gpu::RegisterFile& r, const shader::Translation& program)
+    {
+        if (g.exports.empty()) return false;
+        for (uint32_t i = 0; i < 3; i++)
+            for (uint32_t bits = program.vertexFetchPairs[i]; bits; bits &= bits - 1)
+            {
+                const uint32_t pair = i * 32 + uint32_t(std::countr_zero(bits));
+                if (ExportAt(r.values[gpu::kConstantBaseFetch + pair * 2] & ~3u)) return true;
+            }
+        return false;
+    }
+
     ConstantOffsets WriteConstants(const gpu::RegisterFile& r,
                                    const shader::Translation& program,
                                    const shader::Translation& pixelProgram,
@@ -616,7 +636,10 @@ namespace vk::renderer::detail
         const uint64_t fetchStamp = r.StampOf(gpu::kConstantBaseFetch, 32 * 6);
         // A rectangle list gets a copy of its own, with the corners it does not
         // carry written into it -- so it can never share one with another draw.
-        const bool fetchCached = !rectangles &&
+        // A pixel program's whole-buffer copy is a draw's own, as a rectangle's.
+        const bool pixelFetches = (pixelProgram.vertexFetchPairs[0] | pixelProgram.vertexFetchPairs[1] |
+                                   pixelProgram.vertexFetchPairs[2]) != 0;
+        const bool fetchCached = !rectangles && !pixelFetches &&
                                  g.fetchBlock.valid && g.fetchBlock.stamp == fetchStamp &&
                                  g.fetchBlock.base == VertexRange(lowestVertex, highestVertex) &&
                                  std::equal(subs, subs + 3, g.fetchSubs) &&
@@ -662,6 +685,14 @@ namespace vk::renderer::detail
             const uint32_t endian = hostOrder ? entry[1] & 3 : 0;
             const uint32_t declared = (entry[1] >> 2) & 0xFFFFFF;
             if (!declared) { entry[0] = 0; return true; }
+            // Data a draw exported is in the arena already, in host order.
+            if (const Export* exported = ExportAt(entry[0] & ~3u))
+            {
+                entry[0] = exported->at + ((entry[0] & ~3u) - exported->low);
+                entry[1] &= ~3u;
+                return true;
+            }
+            SettleExports(entry[0] & ~3u, declared * 4);
             const uint32_t va = kernel::FromPhysical(entry[0] & ~3u);
             if (!va) { entry[0] = 0; return true; }
             if (g.drawRecord) NoteVertexBuffer(entry[0] & ~3u);
@@ -703,6 +734,24 @@ namespace vk::renderer::detail
                         std::memcpy(vertices + size_t(i) * stride, guest::Base() + va + source.first * 4,
                                     source.words * 4);
                         if (g.drawRecord) NoteVertexWindow(guest::Base() + va + source.first * 4, source.words * 4);
+                    }
+                // The corners are turned (keeping their winding) until the right
+                // angle is the second, which the corner made and the indices assume.
+                // shortcut: a stream's first two floats are taken for its position;
+                // a second stream that starts with something else is not turned with it.
+                if (stride >= 2)
+                    for (uint32_t rect = 0; rect < rectangles; rect++)
+                    {
+                        uint32_t* const corner = vertices + size_t(rect) * 3 * stride;
+                        float x[3], y[3];
+                        for (uint32_t i = 0; i < 3; i++)
+                        {
+                            x[i] = std::bit_cast<float>(__builtin_bswap32(corner[i * stride]));
+                            y[i] = std::bit_cast<float>(__builtin_bswap32(corner[i * stride + 1]));
+                        }
+                        const uint32_t right = vertex_window::RightAngle(x, y);
+                        if (right != 1)
+                            std::rotate(corner, corner + (right == 0 ? 2 : 1) * stride, corner + 3 * stride);
                     }
                 for (uint32_t rect = 0; rect < rectangles; rect++)
                     BuildFourthCorner(vertices, stride, rect, given + rect);
@@ -810,6 +859,30 @@ namespace vk::renderer::detail
             return true;
         };
 
+        // A pixel program fetches at indices it works out itself, so its
+        // buffer is copied whole.
+        const auto pointAtWhole = [&](uint32_t* entry) -> bool
+        {
+            if ((entry[0] & 3) != 3) return true;
+            const uint32_t endian = hostOrder ? entry[1] & 3 : 0;
+            const uint32_t declared = (entry[1] >> 2) & 0xFFFFFF;
+            if (!declared) { entry[0] = 0; return true; }
+            if (const Export* exported = ExportAt(entry[0] & ~3u))
+            {
+                entry[0] = exported->at + ((entry[0] & ~3u) - exported->low);
+                entry[1] &= ~3u;
+                return true;
+            }
+            SettleExports(entry[0] & ~3u, declared * 4);
+            const uint32_t va = kernel::FromPhysical(entry[0] & ~3u);
+            if (!va) { entry[0] = 0; return true; }
+            const uint32_t at = Allocate(declared * 4, kArenaVertices);
+            if (at == UINT32_MAX) return false;
+            CopyVertices(ArenaAt(at), guest::Base() + va, declared * 4, endian);
+            entry[0] = at | (entry[0] & 3u);
+            return true;
+        };
+
         // Only the pairs the programs read: a draw reads two or three of the
         // 96, and assembling and copying the whole window was a kilobyte and
         // a half a draw. The rest of the block is whatever the arena held.
@@ -831,7 +904,12 @@ namespace vk::renderer::detail
                     // The endianness where the type was, which a vertex
                     // program has no use for: it loads one dword a fetch.
                     // None where the copy is in host byte order already.
-                    entry[0] = (entry[0] & ~3u) | (hostOrder ? 0u : source[1] & 3u);
+                    entry[0] = (entry[0] & ~3u) | (hostOrder ? 0u : entry[1] & 3u);
+                }
+                else if ((pixelProgram.vertexFetchPairs[i] >> bit) & 1)
+                {
+                    if (!pointAtWhole(entry)) return out;
+                    entry[0] = (entry[0] & ~3u) | (hostOrder ? 0u : entry[1] & 3u);
                 }
                 g.fetchFirst[pair] = entry[0];
                 std::memcpy(ArenaAt(out.fetch + pair * 16), entry, sizeof entry);
@@ -866,7 +944,7 @@ namespace vk::renderer::detail
 
         // Allocate counted the whole block.
         g.arenaWritten[kArenaConstants] -= 96 * 16 - written;
-        g.fetchBlock = { fetchStamp, VertexRange(lowestVertex, highestVertex), out.fetch, true };
+        g.fetchBlock = { fetchStamp, VertexRange(lowestVertex, highestVertex), out.fetch, !pixelFetches };
         std::copy(subs, subs + 3, g.fetchSubs);
         std::copy(pairs, pairs + 3, g.fetchPairs);
         std::copy(program.vertexFetchTexels, program.vertexFetchTexels + 3, g.fetchTexels);
@@ -973,7 +1051,7 @@ namespace vk::renderer::detail
     // twice rather than reading back the write-combined index arena or
     // allocating a temporary copy. WordBytes == 0 is a counted draw.
     template<uint32_t WordBytes>
-    DrawPlace WriteMappedIndices(const uint8_t* source, uint32_t count, int32_t offset,
+    DrawPlace WriteMappedIndices(const uint8_t* source, uint32_t count, bool quads, int32_t offset,
                                  uint32_t least, uint32_t most, uint32_t& lowest, uint32_t& highest)
     {
         bool nonlinear = false;
@@ -1008,7 +1086,8 @@ namespace vk::renderer::detail
         DrawPlace place = PlaceInTable(highest - lowest, lowest);
         place.nonlinear = nonlinear;
         if (place.refused) return place;
-        place.indices = AllocateFrom(g.indexStream, count * 4, IndexChunk(), kArenaIndices);
+        const uint32_t written = quads ? count / 4 * 6 : count;
+        place.indices = AllocateFrom(g.indexStream, written * 4, IndexChunk(), kArenaIndices);
         if (place.indices == UINT32_MAX)
         {
             place.refused = kArenaFull;
@@ -1017,21 +1096,22 @@ namespace vk::renderer::detail
         place.indexed = true;
         uint32_t* out = reinterpret_cast<uint32_t*>(ArenaAt(place.indices));
         const uint32_t first = place.slot << bindings::kTableIndexBits;
-        for (uint32_t i = 0; i < count; i++) out[i] = first + indexAt(i) - lowest;
+        for (uint32_t i = 0; i < written; i++)
+            out[i] = first + indexAt(quads ? vertex_window::QuadCorner(i) : i) - lowest;
         return place;
     }
 
     DrawPlace WriteIndices(const gpu::RegisterFile& r, uint32_t address, uint32_t count, bool wide,
-                           uint32_t& lowest, uint32_t& highest)
+                           bool quads, uint32_t& lowest, uint32_t& highest)
     {
         const uint8_t* source = guest::Base() + address;
         if (g.drawRecord) NoteIndices(source, count * (wide ? 4 : 2));
         const int32_t offset = DrawIndexOffset(r);
         const uint32_t least = r[gpu::VGT_MIN_VTX_INDX], most = r[gpu::VGT_MAX_VTX_INDX];
-        if (wide) return WriteMappedIndices<4>(source, count, offset, least, most, lowest, highest);
+        if (wide) return WriteMappedIndices<4>(source, count, quads, offset, least, most, lowest, highest);
         uint32_t domainLow = 0, domainHigh = UINT16_MAX;
-        if (!vertex_window::Reach(domainLow, domainHigh, offset, least, most))
-            return WriteMappedIndices<2>(source, count, offset, least, most, lowest, highest);
+        if (!vertex_window::Reach(domainLow, domainHigh, offset, least, most) || quads)
+            return WriteMappedIndices<2>(source, count, quads, offset, least, most, lowest, highest);
         DrawPlace place = PlaceInTable(0, domainLow);
         if (place.refused) return place;
         place.indices = AllocateFrom(g.indexStream, count * 4, IndexChunk(), kArenaIndices);
@@ -1049,10 +1129,10 @@ namespace vk::renderer::detail
         return place;
     }
 
-    DrawPlace WriteCountedIndices(const gpu::RegisterFile& r, uint32_t count,
+    DrawPlace WriteCountedIndices(const gpu::RegisterFile& r, uint32_t count, bool quads,
                                   uint32_t& lowest, uint32_t& highest)
     {
-        return WriteMappedIndices<0>(nullptr, count, DrawIndexOffset(r),
+        return WriteMappedIndices<0>(nullptr, count, quads, DrawIndexOffset(r),
                                     r[gpu::VGT_MIN_VTX_INDX], r[gpu::VGT_MAX_VTX_INDX], lowest, highest);
     }
 
