@@ -569,13 +569,13 @@ namespace vk::renderer::detail
     }
 
     // A room starts as what the guest has there, so that what the program does
-    // not write is given back unchanged.
-    // shortcut: an export split across two submissions loses those of the
-    // first's elements the second does not write.
+    // not write is given back unchanged. What an earlier submission exported
+    // there is waited for first, or its elements would be lost.
     void SeedExport(uint32_t low, uint32_t bytes, uint32_t stream2, uint8_t* room)
     {
         const uint32_t va = kernel::FromPhysical(low), endian = stream2 & 7;
         if (!va) { std::memset(room, 0, bytes); return; }
+        SettleExports(low, bytes);
         CopySwapped(room, guest::Base() + va, bytes, endian);
         g.unwritten.push_back({ low, bytes, endian, g.slot, room });
     }
