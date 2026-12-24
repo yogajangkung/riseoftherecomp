@@ -88,6 +88,10 @@ namespace vk::renderer::detail
     // there is where the address has only one.
     ResolveRing* ResolvedAt(const gpu::TextureFetch& fetch)
     {
+        // A resolve writes tiled memory: a linear texture there is the title's own
+        // (Rise of the Tomb Raider's fog table moves about its frame heap, and
+        // read from an old copy whitened the scene for a frame).
+        if (T_COPIES_GIVE_WAY && !fetch.Tiled()) return nullptr;
         const bool depth = fetch.Format() == 22 || fetch.Format() == 23;
         auto found = g.resolvedTo.find(ResolveKey(fetch.BaseAddress(), depth));
         if (found == g.resolvedTo.end()) found = g.resolvedTo.find(ResolveKey(fetch.BaseAddress(), !depth));
