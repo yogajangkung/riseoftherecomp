@@ -788,8 +788,14 @@ void vk::renderer::Resolve(const gpu::RegisterFile& r)
         Resolved& into = ResolveCopyFor(surfaceBase, true, &r);
         // Sized for the whole surface, so the lower half has somewhere to go.
         const uint32_t imageWidth = std::max(destX + width, std::min(destPitch.Pitch(), 4096u));
-        const uint32_t imageHeight = std::max(destY + height,
-                                              std::min(destPitch.Height(), 4096u));
+        uint32_t imageHeight = std::max(destY + height, std::min(destPitch.Height(), 4096u));
+        // As tall as the surface it lands in: an image that has to grow for a
+        // later one of the frame's resolves loses this one.
+        if (surfaceBase != destination)
+        {
+            const auto& whole = g.resolveSurfaces[surfaceBase];
+            imageHeight = std::max(imageHeight, std::min(whole.bytes / whole.rowBytes, 4096u));
+        }
         const bool firstThisFrame = into.writtenFrame != g.frames;
         // A multisampled surface is resolved straight into the copy, which a
         // rendering instance's resolve can do only where the rectangle sits
