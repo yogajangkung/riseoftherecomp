@@ -1077,10 +1077,13 @@ class Prefs(context: Context) {
      * thread, skipping its draws until it is ready (MW2_ASYNC_PIPELINES).
      * On by default: on the AYN Thor a first play of Survival lost 146 frames
      * to compiling at the draw, 25 with this, and the map was whole within
-     * the intro and the first seconds of play. Off compiles at the draw.
+     * the intro and the first seconds of play. Off compiles at the draw, and
+     * off by default for Rise of the Tomb Raider: a frame of its is made of
+     * passes that read each other (exposure, lights, colour table), and a
+     * skipped draw left some fifteen frames wrong in a replay.
      */
     var asyncPipelines: Boolean
-        get() = store.getBoolean(KEY_ASYNC_PIPELINES, true)
+        get() = store.getBoolean(KEY_ASYNC_PIPELINES, BuildConfig.LIBRARY_SP != "rottr")
         set(value) = store.edit().putBoolean(KEY_ASYNC_PIPELINES, value).apply()
 
     /**
