@@ -71,6 +71,15 @@ namespace vk::vertex_window
         return { first, last - first };
     }
 
+    // The dwords from the window's first that the draw reaches, which `Read`
+    // cuts at the buffer's end; what lies past that end is read as nought.
+    // Rise of the Tomb Raider binds a stream of one vertex, all zeros, to a
+    // skinned mesh of 36.
+    constexpr uint64_t Reached(uint32_t lowest, uint32_t highest, uint32_t stride, uint32_t tail)
+    {
+        return uint64_t(highest - lowest) * stride + tail;
+    }
+
     // A rectangle list's vertices are copied whole, `given` of them from the
     // draw's first vertex, and the corners it does not carry are written
     // after them: the dwords the buffer has of those.

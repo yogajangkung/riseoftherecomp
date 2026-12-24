@@ -101,6 +101,10 @@ int main()
         Check(cut.first == 80 && cut.words == 20, "cut at the buffer's declared end");
         Check(Read(10, 19, 8, 6, 80).words == 0, "nothing where the window starts at the buffer's end");
         Check(Read(0, 0, 8, 0, 100).words == 0, "nor where the program reads nothing of a vertex");
+        // Rise of the Tomb Raider's stream of one zero vertex, under a mesh of 36.
+        Check(Read(0, 35, 4, 4, 4).words == 4 && vk::vertex_window::Reached(0, 35, 4, 4) == 144,
+              "a draw reaching past the buffer's end is known by it");
+        Check(vk::vertex_window::Reached(10, 19, 8, 6) == whole.words, "and one inside it reaches what is copied");
         const Span corners = ReadRectangles(0, 6, 5, 1000);
         Check(corners.first == 0 && corners.words == 30, "two rectangles' corners from the buffer's start");
         Check(ReadRectangles(0, 6, 5, 12).words == 12, "as many of them as the buffer declares");

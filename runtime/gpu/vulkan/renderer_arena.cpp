@@ -795,6 +795,22 @@ namespace vk::renderer::detail
             };
             if (g.drawRecord) NoteVertexWindow(guest::Base() + va + first * 4, words * 4);
 
+            // A draw that reaches past the buffer's end gets a copy with noughts
+            // there; without them it reads whatever the arena holds next.
+            // shortcut: up to 256 KB of it; past that the end stays unguarded.
+            const uint64_t reached = all ? 0 : vertex_window::Reached(lowestVertex, highestVertex, stride,
+                                                                      program.vertexFetchTail[slot]);
+            if (reached > words && reached <= 0x10000)
+            {
+                const uint32_t at = Allocate(uint32_t(reached) * 4, kArenaVertices);
+                if (at == UINT32_MAX) return false;
+                traceWindow(at);
+                CopyVertices(ArenaAt(at), guest::Base() + va + first * 4, words * 4, endian);
+                std::memset(ArenaAt(at) + words * 4, 0, size_t(reached - words) * 4);
+                entry[0] = vertex_window::Named(at, span) | type;
+                return true;
+            }
+
             // Pages the title has not written since the shadow copied them
             // are read there, at the guest's own address, and not copied.
             const uint32_t physical = entry[0] & ~3u;
