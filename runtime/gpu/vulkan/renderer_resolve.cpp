@@ -115,6 +115,40 @@ namespace vk::renderer::detail
         for (Reread& reread : resolved.reread) DestroyReread(reread);
     }
 
+    void DestroyCopy(Resolved& copy)
+    {
+        if (copy.view) vkDestroyImageView(g.device, copy.view, nullptr);
+        if (copy.gammaView) vkDestroyImageView(g.device, copy.gammaView, nullptr);
+        if (copy.attachmentView) vkDestroyImageView(g.device, copy.attachmentView, nullptr);
+        DestroyResolveVolume(copy);
+        if (copy.image) vkDestroyImage(g.device, copy.image, nullptr);
+        if (copy.memory) vkFreeMemory(g.device, copy.memory, nullptr);
+        copy = Resolved{};
+    }
+
+    // The copies set aside that no resolve has taken up for this many
+    // submissions (some four seconds of Rise of the Tomb Raider's) are let go,
+    // several at once: each time the texture cache's entries are gone through.
+    void TrimSpareCopies()
+    {
+        static const uint64_t age = env::Number("MW2_SPARE_COPY_AGE", 600);
+        constexpr ptrdiff_t kAtOnce = 16;
+        const auto old = std::partition(g.spareCopies.begin(), g.spareCopies.end(), [](const Resolved& s) {
+            return s.freeAfter + age > CompletedSerial(); });
+        if (g.spareCopies.end() - old < kAtOnce) return;
+        std::vector<void*> views;
+        for (auto copy = old; copy != g.spareCopies.end(); ++copy)
+        {
+            views.push_back(copy->view);
+            if (copy->gammaView) views.push_back(copy->gammaView);
+            for (const Reread& reread : copy->reread)
+                if (reread.view) views.push_back(reread.view);
+        }
+        vk::textures::ForgetViews(views);
+        for (auto copy = old; copy != g.spareCopies.end(); ++copy, g.resolveImagesFreed++) DestroyCopy(*copy);
+        g.spareCopies.erase(old, g.spareCopies.end());
+    }
+
     // `scale` is the surface's the copy comes out of: a copy is as many times
     // the title's size as that surface. `attachment`: a multisampled depth
     // surface is resolved into it (Resolved::attachmentView).
@@ -144,6 +178,7 @@ namespace vk::renderer::detail
         {
             into.freeAfter = g.submissionSerial + 1;
             g.spareCopies.push_back(std::exchange(into, Resolved{}));
+            TrimSpareCopies();
         }
         const auto spare = std::find_if(g.spareCopies.begin(), g.spareCopies.end(), [&](const Resolved& s) {
             return s.width == width && s.height == height && s.scale == scale && s.format == format &&
@@ -167,14 +202,8 @@ namespace vk::renderer::detail
         // back, and an entry on the freed image is a texture read of unbacked
         // memory: the TCP page faults that hung the GPU in play and under capture.
         if (into.image) vk::textures::ForgetViews();
-        if (into.view) vkDestroyImageView(g.device, into.view, nullptr);
-        if (into.gammaView) vkDestroyImageView(g.device, into.gammaView, nullptr);
-        if (into.attachmentView) vkDestroyImageView(g.device, into.attachmentView, nullptr);
-        DestroyResolveVolume(into);
-        if (into.image) vkDestroyImage(g.device, into.image, nullptr);
-        if (into.memory) vkFreeMemory(g.device, into.memory, nullptr);
         const uint32_t number = into.number ? into.number : ++g.copyNumbers;
-        into = Resolved{};
+        DestroyCopy(into);
         into.number = number;
         g.resolveImagesMade++;
 

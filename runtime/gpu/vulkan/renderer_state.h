@@ -914,7 +914,7 @@ namespace vk::renderer::detail
         // theirs once the GPU is done with them (MakeResolveImage). Rise of
         // the Tomb Raider resolves nineteen a frame to memory that held
         // another size, and waiting for the GPU at each was half the frame.
-        // shortcut: never let go before the end; trim by age if a title keeps changing sizes.
+        // Let go when none has wanted them for a while (TrimSpareCopies).
         std::vector<Resolved> spareCopies;
         uint32_t copyNumbers = 0;
         // The width a fetch gives the texture at a resolve destination, where
@@ -1131,7 +1131,7 @@ namespace vk::renderer::detail
         uint64_t coloursClearedAnew = 0;
         uint64_t passFrames = 0;
         std::vector<std::string> targetSummary;   // the report outlives the images
-        uint64_t depthResolves = 0, resolveImagesMade = 0;
+        uint64_t depthResolves = 0, resolveImagesMade = 0, resolveImagesFreed = 0;
         // Where a frame's wall clock goes, in nanoseconds. MW2_TIME_RENDER=1.
         uint64_t drawNanoseconds = 0, submitNanoseconds = 0, fenceNanoseconds = 0,
                  resolveNanoseconds = 0, textureNanoseconds = 0;
