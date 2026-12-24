@@ -641,6 +641,7 @@ namespace vk::renderer::detail
         uint32_t fetchSubs[3]{};          // what fetchBlock was assembled for
         uint32_t fetchPairs[3]{};         // and which of its pairs it holds
         uint32_t fetchTexels[3]{};        // and which of those it points at a multiple of four dwords
+        uint32_t fetchReach[96][2]{};     // the stride and tail each pair of it was copied for
         // The first dword of each fetch pair as the last block written has
         // it, for a draw table entry to hold (bindings::kHeaderWords): the
         // arena is not memory to read it back from.

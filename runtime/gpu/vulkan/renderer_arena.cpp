@@ -630,6 +630,34 @@ namespace vk::renderer::detail
         if (g.drawRecord)
             NoteConstantWindows(r, ConstantsNeeded(program), ConstantsNeeded(pixelProgram));
 
+        // Before the fetch block, whose reuse says nothing of these: draws of
+        // one mesh differ in a boolean alone (Rise of the Tomb Raider's snow drifts).
+        const uint64_t boolStamp = r.StampOf(gpu::kConstantBaseBool, 8);
+        if (g.booleans.valid && g.booleans.stamp == boolStamp)
+        {
+            g.arenaReused[kArenaConstants] += 8 * 4;
+            out.booleans = g.booleans.at;
+        }
+        else
+        {
+            out.booleans = CopyIntoArena(&r.values[gpu::kConstantBaseBool], 8 * 4, kArenaConstants);
+            if (out.booleans == UINT32_MAX) return out;
+            g.booleans = { boolStamp, 0, out.booleans, true };
+        }
+
+        const uint64_t loopStamp = r.StampOf(gpu::kConstantBaseLoop, 32);
+        if (g.loops.valid && g.loops.stamp == loopStamp)
+        {
+            g.arenaReused[kArenaConstants] += 32 * 4;
+            out.loops = g.loops.at;
+        }
+        else
+        {
+            out.loops = CopyIntoArena(&r.values[gpu::kConstantBaseLoop], 32 * 4, kArenaConstants);
+            if (out.loops == UINT32_MAX) return out;
+            g.loops = { loopStamp, 0, out.loops, true };
+        }
+
         // The assembled block depends on the fetch registers and on which groups
         // the shader reads, and the vertex copies it points at stay where they are
         // for the rest of the frame -- so an unchanged pair is the same block.
@@ -641,12 +669,24 @@ namespace vk::renderer::detail
                                    pixelProgram.vertexFetchPairs[2]) != 0;
         const bool computed = (program.vertexFetchComputed[0] | program.vertexFetchComputed[1] |
                                program.vertexFetchComputed[2]) != 0;
+        // How far a vertex is read says how much was copied.
+        const auto sameReach = [&] {
+            for (uint32_t i = 0; i < 3; i++)
+                for (uint32_t bits = program.vertexFetchPairs[i]; bits; bits &= bits - 1)
+                {
+                    const uint32_t pair = i * 32 + uint32_t(std::countr_zero(bits));
+                    if (g.fetchReach[pair][0] != program.vertexFetchStride[pair] ||
+                        g.fetchReach[pair][1] != program.vertexFetchTail[pair]) return false;
+                }
+            return true;
+        };
         const bool fetchCached = !rectangles && !pixelFetches && !computed &&
                                  g.fetchBlock.valid && g.fetchBlock.stamp == fetchStamp &&
                                  g.fetchBlock.base == VertexRange(lowestVertex, highestVertex) &&
                                  std::equal(subs, subs + 3, g.fetchSubs) &&
                                  std::equal(pairs, pairs + 3, g.fetchPairs) &&
-                                 std::equal(program.vertexFetchTexels, program.vertexFetchTexels + 3, g.fetchTexels);
+                                 std::equal(program.vertexFetchTexels, program.vertexFetchTexels + 3, g.fetchTexels) &&
+                                 sameReach();
 
         // The fetch window is 32 groups of six dwords; the shader sees 96
         // constants of two dwords each, padded to a vec4.
@@ -655,8 +695,6 @@ namespace vk::renderer::detail
             if (g.drawRecord) NoteVertexWindow(nullptr, 0);   // the previous draw's
             g.arenaReused[kArenaConstants] += 96 * 16;
             out.fetch = g.fetchBlock.at;
-            out.booleans = g.booleans.at;
-            out.loops = g.loops.at;
             out.ok = true;
             return out;
         }
@@ -764,11 +802,18 @@ namespace vk::renderer::detail
             }
 
             // The copy stops at the end of the buffer the fetch constant
-            // declares; a window that starts past it has nothing to copy.
+            // declares; a window that starts past it has nothing to copy, and
+            // reads noughts all the same.
             const bool all = program.vertexFetchComputed[slot / 32] >> (slot % 32) & 1;
-            const vertex_window::Span span = all ? vertex_window::Span{ 0, declared } : vertex_window::Read(
+            vertex_window::Span span = all ? vertex_window::Span{ 0, declared } : vertex_window::Read(
                 lowestVertex, highestVertex, stride, program.vertexFetchTail[slot], declared);
-            if (!span.words) { entry[0] = 0; return true; }
+            const uint64_t reached = all ? 0 : vertex_window::Reached(lowestVertex, highestVertex, stride,
+                                                                      program.vertexFetchTail[slot]);
+            if (!span.words)
+            {
+                if (!reached || reached > 0x10000) { entry[0] = 0; return true; }
+                span.first = lowestVertex * stride;
+            }
             const uint32_t first = span.first, words = span.words, last = first + words;
             const auto traceWindow = [&](uint32_t at) {
                 if constexpr (diag::kOn)
@@ -798,8 +843,6 @@ namespace vk::renderer::detail
             // A draw that reaches past the buffer's end gets a copy with noughts
             // there; without them it reads whatever the arena holds next.
             // shortcut: up to 256 KB of it; past that the end stays unguarded.
-            const uint64_t reached = all ? 0 : vertex_window::Reached(lowestVertex, highestVertex, stride,
-                                                                      program.vertexFetchTail[slot]);
             if (reached > words && reached <= 0x10000)
             {
                 const uint32_t at = Allocate(uint32_t(reached) * 4, kArenaVertices);
@@ -895,9 +938,15 @@ namespace vk::renderer::detail
             SettleExports(entry[0] & ~3u, declared * 4);
             const uint32_t va = kernel::FromPhysical(entry[0] & ~3u);
             if (!va) { entry[0] = 0; return true; }
-            const uint32_t at = Allocate(declared * 4, kArenaVertices);
+            // Noughts past its end, not what the arena held before.
+            // shortcut: 1 KB of them. Rise of the Tomb Raider's light probe
+            // pass still depends on what lies up to 16 KB past the end, by a
+            // read not yet found; the cure is a bound in the shader.
+            constexpr uint32_t kPast = 1024;
+            const uint32_t at = Allocate(declared * 4 + kPast, kArenaVertices);
             if (at == UINT32_MAX) return false;
             CopyVertices(ArenaAt(at), guest::Base() + va, declared * 4, endian);
+            std::memset(ArenaAt(at) + declared * 4, 0, kPast);
             entry[0] = at | (entry[0] & 3u);
             return true;
         };
@@ -931,35 +980,11 @@ namespace vk::renderer::detail
                     entry[0] = (entry[0] & ~3u) | (hostOrder ? 0u : entry[1] & 3u);
                 }
                 g.fetchFirst[pair] = entry[0];
+                g.fetchReach[pair][0] = program.vertexFetchStride[pair];
+                g.fetchReach[pair][1] = program.vertexFetchTail[pair];
                 std::memcpy(ArenaAt(out.fetch + pair * 16), entry, sizeof entry);
                 written += 16;
             }
-
-        const uint64_t boolStamp = r.StampOf(gpu::kConstantBaseBool, 8);
-        if (g.booleans.valid && g.booleans.stamp == boolStamp)
-        {
-            g.arenaReused[kArenaConstants] += 8 * 4;
-            out.booleans = g.booleans.at;
-        }
-        else
-        {
-            out.booleans = CopyIntoArena(&r.values[gpu::kConstantBaseBool], 8 * 4, kArenaConstants);
-            if (out.booleans == UINT32_MAX) return out;
-            g.booleans = { boolStamp, 0, out.booleans, true };
-        }
-
-        const uint64_t loopStamp = r.StampOf(gpu::kConstantBaseLoop, 32);
-        if (g.loops.valid && g.loops.stamp == loopStamp)
-        {
-            g.arenaReused[kArenaConstants] += 32 * 4;
-            out.loops = g.loops.at;
-        }
-        else
-        {
-            out.loops = CopyIntoArena(&r.values[gpu::kConstantBaseLoop], 32 * 4, kArenaConstants);
-            if (out.loops == UINT32_MAX) return out;
-            g.loops = { loopStamp, 0, out.loops, true };
-        }
 
         // Allocate counted the whole block.
         g.arenaWritten[kArenaConstants] -= 96 * 16 - written;
