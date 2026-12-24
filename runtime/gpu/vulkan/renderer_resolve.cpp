@@ -7,6 +7,7 @@
 #include "presenter.h"
 #include "texture_cache.h"
 #include "texture_formats.h"
+#include "../memory_watch.h"
 #include "../texture.h"
 #include "../../guest.h"
 #include "../../kernel/physical.h"
@@ -38,11 +39,30 @@ namespace vk::renderer::detail
         return g.arenaUsed <= g.arenaSlotBytes / 2 || Submit();
     }
 
+    // The first page that is all a copy's own: a title that uses the memory
+    // for something else writes it, and the copy is then nobody's texture.
+    uint32_t OwnPage(uint32_t destination)
+    {
+        return (destination + gpu::watch::kPageBytes - 1) & ~(gpu::watch::kPageBytes - 1);
+    }
+
+    // Small copies are written back to guest memory by the runtime itself
+    // and are left out.
+    uint64_t WatchCopy(const gpu::RegisterFile& r, uint32_t destination)
+    {
+        const gpu::CopyDestPitch pitch{ r[gpu::RB_COPY_DEST_PITCH] };
+        const uint32_t bits = gpu::TextureFormatOf(gpu::CopyDestInfo{ r[gpu::RB_COPY_DEST_INFO] }.Format()).bitsPerBlock;
+        if (!T_COPIES_GIVE_WAY || !gpu::watch::Enabled() || pitch.Pitch() * pitch.Height() / 8 * bits < 65536 ||
+            kernel::FromPhysical(OwnPage(destination)) != guest::kPhysicalBase + OwnPage(destination))
+            return 0;
+        return gpu::watch::Track(OwnPage(destination), gpu::watch::kPageBytes, CompletedSubmission, g.frames);
+    }
+
     // The copy this frame's resolves write and this frame's draws read. The
     // first resolve of a frame moves on to the next one; the rest of the frame
     // -- the second shadow cascade, the draws that sample it -- get that same
     // one back.
-    Resolved& ResolveCopyFor(uint32_t destination, bool depth)
+    Resolved& ResolveCopyFor(uint32_t destination, bool depth, const gpu::RegisterFile* r = nullptr)
     {
         const size_t had = g.resolvedTo.size();
         const uint32_t page = (destination >> 12) & ((1u << 17) - 1);
@@ -55,6 +75,10 @@ namespace vk::renderer::detail
         {
             ring.frame = g.frames;
             ring.newest = (ring.newest + 1) % kFrameSlots;
+            ring.watched = r ? WatchCopy(*r, destination) : 0;
+            // Answered by the texture cache meanwhile, as before the first copy.
+            if (ring.gaveWay) g.resolveDestinations++;
+            ring.gaveWay = false;
         }
         return ring.copies[ring.newest];
     }
@@ -67,7 +91,12 @@ namespace vk::renderer::detail
         const bool depth = fetch.Format() == 22 || fetch.Format() == 23;
         auto found = g.resolvedTo.find(ResolveKey(fetch.BaseAddress(), depth));
         if (found == g.resolvedTo.end()) found = g.resolvedTo.find(ResolveKey(fetch.BaseAddress(), !depth));
-        return found == g.resolvedTo.end() ? nullptr : &found->second;
+        if (found == g.resolvedTo.end()) return nullptr;
+        ResolveRing& ring = found->second;
+        if (ring.watched && !ring.gaveWay && ring.frame != g.frames &&
+            !gpu::watch::Unwritten(OwnPage(fetch.BaseAddress()), gpu::watch::kPageBytes, ring.watched))
+            ring.gaveWay = true;
+        return ring.gaveWay ? nullptr : &ring;
     }
 
     void DestroyResolveVolume(Resolved& resolved)
@@ -729,7 +758,7 @@ void vk::renderer::Resolve(const gpu::RegisterFile& r)
         const uint32_t destX = column + uint32_t(rect.offset.x);
         const uint32_t destY = row + uint32_t(rect.offset.y);
 
-        Resolved& into = ResolveCopyFor(surfaceBase, true);
+        Resolved& into = ResolveCopyFor(surfaceBase, true, &r);
         // Sized for the whole surface, so the lower half has somewhere to go.
         const uint32_t imageWidth = std::max(destX + width, std::min(destPitch.Pitch(), 4096u));
         const uint32_t imageHeight = std::max(destY + height,
@@ -949,7 +978,7 @@ void vk::renderer::Resolve(const gpu::RegisterFile& r)
                                       room(source->width / across, destX) });
     const uint32_t height = std::min({ rect.extent.height, room(surfaceHeight, destY),
                                        room(source->height / down, destY) });
-    Resolved& into = ResolveCopyFor(destination, false);
+    Resolved& into = ResolveCopyFor(destination, false, &r);
     const bool firstThisFrame = into.writtenFrame != g.frames;
     if (!destination || !width || !height ||
         !MakeResolveImage(into, surfaceWidth, surfaceHeight, source->scale, source->format, false,

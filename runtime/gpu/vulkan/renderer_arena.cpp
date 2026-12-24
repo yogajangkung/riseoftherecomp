@@ -639,7 +639,9 @@ namespace vk::renderer::detail
         // A pixel program's whole-buffer copy is a draw's own, as a rectangle's.
         const bool pixelFetches = (pixelProgram.vertexFetchPairs[0] | pixelProgram.vertexFetchPairs[1] |
                                    pixelProgram.vertexFetchPairs[2]) != 0;
-        const bool fetchCached = !rectangles && !pixelFetches &&
+        const bool computed = (program.vertexFetchComputed[0] | program.vertexFetchComputed[1] |
+                               program.vertexFetchComputed[2]) != 0;
+        const bool fetchCached = !rectangles && !pixelFetches && !computed &&
                                  g.fetchBlock.valid && g.fetchBlock.stamp == fetchStamp &&
                                  g.fetchBlock.base == VertexRange(lowestVertex, highestVertex) &&
                                  std::equal(subs, subs + 3, g.fetchSubs) &&
@@ -763,7 +765,8 @@ namespace vk::renderer::detail
 
             // The copy stops at the end of the buffer the fetch constant
             // declares; a window that starts past it has nothing to copy.
-            const vertex_window::Span span = vertex_window::Read(
+            const bool all = program.vertexFetchComputed[slot / 32] >> (slot % 32) & 1;
+            const vertex_window::Span span = all ? vertex_window::Span{ 0, declared } : vertex_window::Read(
                 lowestVertex, highestVertex, stride, program.vertexFetchTail[slot], declared);
             if (!span.words) { entry[0] = 0; return true; }
             const uint32_t first = span.first, words = span.words, last = first + words;

@@ -426,6 +426,16 @@ add_executable(pwl-readback-shader-test
 target_include_directories(pwl-readback-shader-test PRIVATE "${MW2_RUNTIME}/gpu/vulkan")
 add_test(NAME pwl-readback-shader COMMAND pwl-readback-shader-test)
 
+# Which vertex fetches go by an index the program works out, whose buffers the
+# renderer copies whole (runtime/title.h's T_COMPUTED_FETCHES).
+add_executable(computed-fetch-test
+    "${CMAKE_CURRENT_SOURCE_DIR}/computed_fetch_test.cpp"
+    "${MW2_RUNTIME}/gpu/vulkan/shader_translator.cpp"
+    "${MW2_RUNTIME}/gpu/vulkan/spirv.cpp")
+target_include_directories(computed-fetch-test PRIVATE "${MW2_RUNTIME}/gpu/vulkan")
+target_compile_definitions(computed-fetch-test PRIVATE T_COMPUTED_FETCHES=1)
+add_test(NAME computed-fetch COMMAND computed-fetch-test)
+
 # ---- a pixel program without the alpha test --------------------------------
 # A draw with the alpha test off is drawn, on a Mali, with its pixel program
 # built without the test: no discard, so the depth is tested and written

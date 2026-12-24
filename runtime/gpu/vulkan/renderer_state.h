@@ -363,6 +363,8 @@ namespace vk::renderer::detail
         Resolved copies[kFrameSlots];
         uint32_t newest = 0;        // the copy the last resolve wrote
         uint64_t frame = UINT64_MAX;  // and the frame it wrote it in
+        uint64_t watched = 0;       // the write watch's stamp on its memory (WatchCopy), 0 for none
+        bool gaveWay = false;       // the title has written there since: its bytes are the texture
     };
 
     // A depth copy and a colour copy at one address are two images, each with

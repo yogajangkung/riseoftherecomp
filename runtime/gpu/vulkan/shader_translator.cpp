@@ -773,6 +773,7 @@ namespace
 
         uint32_t lastSlot = bindings::kFetchSlots;
         uint32_t offTexels[3]{};
+        bool vertexIndexLost = false;   // r0.x, which starts as the vertex's index, has been written
         for (const ControlFlow& cf : m_flow)
         {
             if (!cf.IsExec()) continue;
@@ -818,6 +819,9 @@ namespace
                                 const uint32_t pair = f.ConstantIndex() * 3 + f.ConstantSelect();
                                 m_result.vertexFetchPairs[pair / 32] |= 1u << (pair % 32);
                                 lastSlot = f.VertexFetchSlot();
+                                if (T_COMPUTED_FETCHES && m_type == shader::Type::Vertex &&
+                                    (f.SourceRegister() || f.SourceComponent() || vertexIndexLost))
+                                    m_result.vertexFetchComputed[pair / 32] |= 1u << (pair % 32);
                             }
                         }
                         // A mini fetch reuses the last full fetch's address, so its
@@ -835,9 +839,13 @@ namespace
                                 offTexels[lastSlot / 32] |= 1u << (lastSlot % 32);
                         }
                     }
+                    if (f.DestRegister() == 0 && f.DestComponent(0) < 6) vertexIndexLost = true;
                     continue;
                 }
                 Alu a{ m_words[at], m_words[at + 1], m_words[at + 2] };
+                if (!a.IsExport() && ((a.VectorDest() == 0 && a.VectorWriteMask() & 1) ||
+                                      (a.ScalarDest() == 0 && a.ScalarWriteMask() & 1)))
+                    vertexIndexLost = true;
                 // A pixel shader receives the interpolators pre-loaded into the
                 // low temporaries, so a temporary it reads is an input. It has to
                 // declare every one the vertex shader might write, since the two

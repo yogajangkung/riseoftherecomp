@@ -70,6 +70,9 @@ namespace shader
         // (VertexArena::Texels): the renderer points such a constant at a
         // multiple of four dwords.
         uint32_t vertexFetchTexels[3]{};
+        // The pairs fetched by an index the program works out, not the
+        // vertex's own (T_COMPUTED_FETCHES): any of the buffer may be read.
+        uint32_t vertexFetchComputed[3]{};
         // What the program reads from its draw table entry after the record
         // and the guest index (VertexArena::Texels, bindings::kHeaderWords),
         // in the entry's order: a fetch pair's number for the first dword of

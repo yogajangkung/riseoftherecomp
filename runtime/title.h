@@ -4467,6 +4467,24 @@
 #ifndef T_HALF_PIXEL
 #define T_HALF_PIXEL           0
 #endif
+// Whether a vertex program fetches by an index it works out -- Rise of the
+// Tomb Raider's bones and placements, a matrix each -- so that the draw's own
+// range of vertices says nothing of what it reads there.
+#if defined(ROTTR_TITLE)
+#define T_COMPUTED_FETCHES     1
+#endif
+#ifndef T_COMPUTED_FETCHES
+#define T_COMPUTED_FETCHES     0
+#endif
+// Whether the memory a resolve went to is watched, and its copy dropped once
+// the title has written there: Rise of the Tomb Raider plays its films into
+// memory its menus resolved to, and drew their brightness from the old copy.
+#if defined(ROTTR_TITLE)
+#define T_COPIES_GIVE_WAY      1
+#endif
+#ifndef T_COPIES_GIVE_WAY
+#define T_COPIES_GIVE_WAY      0
+#endif
 // Whether the title clears colour alone by the pair of rectangles others clear
 // colour and depth by (the columns left over at the surface's own count, the
 // rest at 4x and half the pitch): 1 or 0. Rise of the Tomb Raider's lights,
