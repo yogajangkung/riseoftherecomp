@@ -183,3 +183,4 @@ android/toolchain-probe/build/
 /rottr/
 /ppc_rottr/
 /build-rottr/
+build-rottr-opt/
