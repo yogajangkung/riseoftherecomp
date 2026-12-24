@@ -109,6 +109,7 @@ namespace kernel
     // The content layer's list of the player's map packs (content.cpp): here,
     // as many as the test says, each an XCONTENT_DATA with its type alone.
     uint32_t g_downloaded = 0;
+    uint32_t ListSavedContent(uint32_t, uint32_t, size_t&) { return 0; }
     uint32_t ListDownloadedContent(uint32_t buffer, uint32_t bufferSize, size_t& next)
     {
         uint32_t written = 0;
