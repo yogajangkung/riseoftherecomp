@@ -2261,7 +2261,7 @@ thread-local it keeps its answers in).
 ## Not implemented
 
 - Resolve write-back: the CPU cannot read resolved pixels from guest memory.
-- Memory export in shaders. Its one use, the image pool's block copy, is made
-  on the CPU at its draw (`runtime/image_move.cpp`).
+- Memory export in shaders of other formats than 32_32_32_32_FLOAT and
+  16_16_16_16_FLOAT ([shaders.md](shaders.md#the-module-interface)).
 - Multiple render targets, the console's sample positions, and alpha to
   coverage (MW2 never sets `RB_COLORCONTROL`'s alpha-to-mask bit).

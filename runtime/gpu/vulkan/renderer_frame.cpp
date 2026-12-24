@@ -569,14 +569,13 @@ namespace vk::renderer::detail
     }
 
     // A room starts as what the guest has there, so that what the program does
-    // not write is given back unchanged. Only 32_32_32_32_FLOAT is given back:
-    // WriteMemoryExports packs no other format.
+    // not write is given back unchanged.
     // shortcut: an export split across two submissions loses those of the
     // first's elements the second does not write.
     void SeedExport(uint32_t low, uint32_t bytes, uint32_t stream2, uint8_t* room)
     {
         const uint32_t va = kernel::FromPhysical(low), endian = stream2 & 7;
-        if (!va || ((stream2 >> 8) & 0x3F) != 38) { std::memset(room, 0, bytes); return; }
+        if (!va) { std::memset(room, 0, bytes); return; }
         CopySwapped(room, guest::Base() + va, bytes, endian);
         g.unwritten.push_back({ low, bytes, endian, g.slot, room });
     }

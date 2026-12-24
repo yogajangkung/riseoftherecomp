@@ -1532,15 +1532,25 @@ void vk::renderer::detail::DrawInSlot(const gpu::RegisterFile& r, const DrawCall
         const uint32_t* stream = &r.values[gpu::kConstantBaseAlu + vertex->translation.memoryStream * 4];
         const uint32_t elements = stream[3] & 0x7FFFFF;
         const uint32_t low = (stream[0] << 2) & 0x1FFFFFFF;
-        if (exports && elements)
+        // The formats WriteMemoryExports packs: 32_32_32_32_FLOAT and 16_16_16_16_FLOAT.
+        const uint32_t format = (stream[2] >> 8) & 0x3F, halves = format == 32;
+        const uint32_t bytes = elements * (halves ? 8 : 16);
+        const bool packed = halves || format == 38;
+        if (exports && elements && !packed)
+        {
+            static uint64_t told = 0;
+            if (!(told >> format & 1)) LOGW("renderer: a memory export of format %u is dropped", format);
+            told |= 1ull << format;
+        }
+        if (exports && elements && packed)
         {
             const Export* room = ExportAt(low);
-            if (!room || room->low != low || room->high - low < elements * 16)
+            if (!room || room->low != low || room->high - low < bytes)
             {
-                const uint32_t at = Allocate(elements * 16, kArenaVertices);
+                const uint32_t at = Allocate(bytes, kArenaVertices);
                 if (at == UINT32_MAX) { full = true; return; }
-                SeedExport(low, elements * 16, stream[2], ArenaAt(at));
-                g.exports.push_back({ low, low + elements * 16, at });
+                SeedExport(low, bytes, stream[2], ArenaAt(at));
+                g.exports.push_back({ low, low + bytes, at });
                 room = &g.exports.back();
             }
             words[0] = room->at / 4;
@@ -1548,8 +1558,8 @@ void vk::renderer::detail::DrawInSlot(const gpu::RegisterFile& r, const DrawCall
             g.exportsUnseen = true;
         }
         std::memcpy(ArenaAt(constants.fetch + 8), words, sizeof words);
-        const uint32_t first = 0;
-        std::memcpy(ArenaAt(constants.fetch + 16 + 8), &first, sizeof first);
+        const uint32_t more[2] = { 0, halves };   // the first element of the room, and the format
+        std::memcpy(ArenaAt(constants.fetch + 16 + 8), more, sizeof more);
         // Nothing made before this export stands for what is read after it.
         g.fetchBlock.valid = false;
     }

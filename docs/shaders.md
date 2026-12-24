@@ -526,7 +526,7 @@ move.
 | Vertex 0..15 | interpolators |
 | Vertex 62 | position |
 | Vertex point size | dropped; point size is fixed at 1 |
-| Vertex eM0..eM5 (memory export) | dropped and counted (`droppedMemoryExports`) |
+| Vertex eM0..eM5 (memory export) | written into a room of the frame arena at the program's end where eA is made from a constant; else dropped and counted (`droppedMemoryExports`) |
 | Pixel 0..3 | colour targets |
 | Pixel depth (61) | its x, kept 0 to 1, is the pixel's depth (`gl_FragDepth`; `Translation::writesDepth`) |
 | Pixel, anything else | dropped and counted |
@@ -547,11 +547,16 @@ half-size depth buffer the half-resolution particles are tested against
 buffer nothing had filled: World at War's fog in split screen, where the title
 turns them on, lay over the walls and the weapon.
 
-Memory export has nowhere to land: set 2 is the frame arena, holding copies of
-the vertex data each draw reads, not guest memory. The geometry such a program
-draws is still drawn. The one memory export MW2 depends on, the image pool's
-block copy, is performed on the CPU at that draw (see
-[textures.md](textures.md#the-image-pools-block-copy)).
+A vertex program's memory export lands in a room of the frame arena as large as
+the stream its constant describes (`WriteMemoryExports`, `State::exports`):
+later draws of the recording fetch it there, and it is written back to guest
+memory once the GPU is done (`WriteBackExports`). Streams of
+32_32_32_32_FLOAT and 16_16_16_16_FLOAT are packed; one of another format is
+dropped and named once in the log. Rise of the Tomb Raider moves the fur and
+hair of a skinned mesh with the second kind: dropped, the mesh was drawn with
+whatever the buffer held before, as dark planes across the screen. The image
+pool's block copy, which MW2 depends on, is performed on the CPU at that draw
+(see [textures.md](textures.md#the-image-pools-block-copy)).
 
 ### Vertex fetch
 

@@ -1231,6 +1231,9 @@ namespace
         const Id at = FetchConstantWord(0, 2);
         const Id count = FetchConstantWord(0, 3);
         const Id first = FetchConstantWord(1, 2);
+        // Whether an element is four halves in two dwords, or four floats.
+        const Id halves = Emit(Op::INotEqual, m_bool, { FetchConstantWord(1, 3), m_module.ConstantU(0) });
+        const auto either = [&](Id packed, Id whole) { return Emit(Op::Select, m_uint, { halves, packed, whole }); };
         const Id address = Emit(Op::Load, m_float4, { m_exportAddress });
         const Id index = Emit(Op::BitwiseAnd, m_uint,
                               { Emit(Op::Bitcast, m_uint, { Emit(Op::CompositeExtract, m_float, { address, 1 }) }),
@@ -1246,13 +1249,20 @@ namespace
             Module::Emit(m_module.Code(), Op::Label, { write });
             const Id value = Emit(Op::Load, m_float4, { m_exportData[element] });
             const Id base = Emit(Op::IAdd, m_uint,
-                                 { at, Emit(Op::ShiftLeftLogical, m_uint, { relative, m_module.ConstantU(2) }) });
+                                 { at, Emit(Op::ShiftLeftLogical, m_uint,
+                                            { relative, either(m_module.ConstantU(1), m_module.ConstantU(2)) }) });
             for (uint32_t c = 0; c < 4; c++)
             {
-                const Id word = Emit(Op::Bitcast, m_uint, { Emit(Op::CompositeExtract, m_float, { value, c }) });
+                // The halves' two dwords are written twice, so that neither format branches.
+                const uint32_t pair = c & 1;
+                const Id two = Emit(Op::CompositeConstruct, m_module.Float2(),
+                                    { Emit(Op::CompositeExtract, m_float, { value, pair * 2 }),
+                                      Emit(Op::CompositeExtract, m_float, { value, pair * 2 + 1 }) });
+                const Id word = either(Glsl450(Glsl::PackHalf2x16, m_uint, { two }),
+                                       Emit(Op::Bitcast, m_uint, { Emit(Op::CompositeExtract, m_float, { value, c }) }));
                 const Id to = Emit(Op::AccessChain, m_module.Pointer(StorageClass::Uniform, m_uint),
                                    { m_arena, m_module.ConstantS(0),
-                                     Emit(Op::IAdd, m_uint, { base, m_module.ConstantU(c) }) });
+                                     Emit(Op::IAdd, m_uint, { base, either(m_module.ConstantU(pair), m_module.ConstantU(c)) }) });
                 Module::Emit(m_module.Code(), Op::Store, { to, word });
             }
             Module::Emit(m_module.Code(), Op::Branch, { past });
