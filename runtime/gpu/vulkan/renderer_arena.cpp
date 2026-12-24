@@ -464,7 +464,7 @@ namespace vk::renderer::detail
     // which it never reads.
     uint32_t WritePixelConstants(const gpu::RegisterFile& r, uint32_t needed)
     {
-#if defined(MW2_ANDROID) || defined(__ANDROID__)
+#ifdef MW2_PHONE_LIMITS
         // Skinned models, light grid spherical harmonic probes, and mobile
         // Mali GPU vectorised loads require the full 256-vec4 window to be
         // fully populated so lighting and bone constants are never truncated

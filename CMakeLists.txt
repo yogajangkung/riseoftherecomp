@@ -232,6 +232,10 @@ option(MW2_TRACE_INDIRECT "Report indirect calls with no recompiled target inste
 option(MW2_LOGGING "Emit the runtime's log" ON)
 option(MW2_PORTABLE "Link the C++ runtime statically, for a binary that runs on other machines" OFF)
 option(MW2_DIAGNOSTICS "Build the traces, dumps, statistics, reports and test harness (runtime/diagnostics.h)" ON)
+# What the renderer does otherwise on a phone (smaller surfaces, white where no
+# texture is bound, the texture cache's pace), so that a desktop build can be
+# replayed with it and compared.
+option(MW2_PHONE_LIMITS "Build the renderer with a phone's limits" OFF)
 option(MW3_RECOMP_ONLY "Build only the MW3 generated PPC library; runtime hooks are not ready yet" OFF)
 option(MW3_LINK_PROBE "Link a diagnostic MW3 desktop executable after the compile-only checks" OFF)
 
@@ -853,6 +857,9 @@ if(MW2_PGO_TRAINING)
     # The runtime leaves with _exit, which writes no profile: this writes it first.
     target_sources(mw2 PRIVATE "${CMAKE_SOURCE_DIR}/runtime/pgo/training.cpp")
     target_link_options(mw2 PRIVATE -Wl,--wrap=_exit)
+endif()
+if(ANDROID OR MW2_PHONE_LIMITS)
+    target_compile_definitions(mw2 PRIVATE MW2_PHONE_LIMITS=1)
 endif()
 if(MW2_DIAGNOSTICS)
     target_compile_definitions(mw2 PRIVATE MW2_DIAGNOSTICS=1)

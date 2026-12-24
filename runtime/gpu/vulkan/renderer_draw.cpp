@@ -1291,7 +1291,7 @@ void vk::renderer::detail::DrawInSlot(const gpu::RegisterFile& r, const DrawCall
     // A surface has a pitch but no height: how tall it is only shows in the region
     // the draws cover. Clamped, because a scissor left at its reset value asks for
     // a target taller than any display.
-#if defined(MW2_ANDROID) || defined(__ANDROID__)
+#ifdef MW2_PHONE_LIMITS
     // A phone's memory: half the desktop's limit each way, and never taller
     // than the rows of EDRAM left below the surface's base tile.
     const uint32_t maxTiles = (2048u > colour.BaseTile()) ? (2048u - colour.BaseTile()) : 0u;
@@ -1351,6 +1351,17 @@ void vk::renderer::detail::DrawInSlot(const gpu::RegisterFile& r, const DrawCall
     std::array<Target*, 3> extraTargets{};
     ExtraTargets extraState;
     uint32_t extraMask = 0;
+    if (!depthOnly && edramMode == gpu::EdramMode::ColorDepth && vk::pipeline::LegacyMode() &&
+        r[gpu::RB_COLOR_MASK] >> 4 && pixel->translation.colourMask >> 1)
+    {
+        static bool said = false;
+        if (!std::exchange(said, true))
+        {
+            LOGE("renderer: the title draws into several targets at once and this device has no dynamic rendering:"
+                 " only the first is drawn, and the picture is wrong");
+            vk::pipeline::NoteFallback("one colour target where the title draws into several: the picture is wrong");
+        }
+    }
     if (!depthOnly && edramMode == gpu::EdramMode::ColorDepth && !vk::pipeline::LegacyMode())
     {
         static constexpr uint32_t kInfo[3] = { gpu::RB_COLOR1_INFO, gpu::RB_COLOR2_INFO, gpu::RB_COLOR3_INFO };

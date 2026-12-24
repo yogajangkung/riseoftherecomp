@@ -1,6 +1,7 @@
 #!/bin/bash
 # Run the desktop build for a bounded time, with no network, in the build container.
 #   tools/run_rottr.sh [seconds] [VAR=value ...]     default 30 seconds; the log is rottr/run.log
+#   BIN=build-rottr-opt/rottr tools/run_rottr.sh ...  another build
 #   tools/run_rottr.sh 0                             to play: until the window is closed (keys: KONTROL.md)
 # The game folder (rottr/game/) holds links to the disc's files, which are mounted read-only:
 # what the game writes stays in rottr/game/. ROTTR_DUMP names the folder of the disc's files.
@@ -27,4 +28,4 @@ limit=(); [ "$seconds" -gt 0 ] && limit=(timeout -s KILL $((seconds + 30)))
 docker run --rm --init --network none --user "$(id -u):$(id -g)" --group-add "$(stat -c %g /dev/dri/renderD128)" \
     --device /dev/dri -e HOME=/work/rottr/home -e MW2_RUN_SECONDS="$seconds" -e MW2_LOG_FILE=/work/rottr/run.log \
     "${display[@]}" "${vars[@]}" -v "$ROOT":/work -v "$DUMP:$DUMP:ro" -w /work rottr2-build:trixie \
-    "${limit[@]}" ./build-rottr/rottr rottr/tu0/default.xex rottr/game
+    "${limit[@]}" "./${BIN:-build-rottr/rottr}" rottr/tu0/default.xex rottr/game

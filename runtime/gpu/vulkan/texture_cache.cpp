@@ -1059,7 +1059,7 @@ namespace
         out.volume = volume;
         out.bytes = 4 * layers;
         if (!MakeImage(out, nullptr)) return false;
-#if defined(MW2_ANDROID) || defined(__ANDROID__)
+#ifdef MW2_PHONE_LIMITS
         // White on a phone: what its lighting reads where nothing is bound.
         constexpr uint8_t kFill = 255;
 #else
@@ -1458,7 +1458,7 @@ bool vk::textures::Initialise()
     g.budget = env::Number("MW2_TEXTURE_BUDGET_MB") << 20;
     if (!g.budget)
     {
-#if defined(MW2_ANDROID) || defined(__ANDROID__)
+#ifdef MW2_PHONE_LIMITS
         g.budget = 192ull << 20;
 #else
         g.budget = std::clamp<uint64_t>(deviceLocal / 2, 256ull << 20, 2048ull << 20);
@@ -2324,7 +2324,7 @@ namespace
     // entry in the bindless set, be given to another image. Then how often
     // the cache is looked over: once in this many frames, the images a slice
     // a frame. A phone lets go sooner and looks more often.
-#if defined(MW2_ANDROID) || defined(__ANDROID__)
+#ifdef MW2_PHONE_LIMITS
     constexpr uint64_t kUnusedFrames = 120;
     constexpr uint64_t kSweepFrames = 32;
 #else
@@ -2432,7 +2432,7 @@ namespace
             }
         };
 
-#if defined(MW2_ANDROID) || defined(__ANDROID__)
+#ifdef MW2_PHONE_LIMITS
         // First pass: normal idle age
         evictOldest(kUnusedFrames + kSweepFrames);
 
@@ -3104,7 +3104,7 @@ namespace
     {
         static const bool on = [] {
             if (env::Text("MW2_TEXTURES_AHEAD")) return env::Flag("MW2_TEXTURES_AHEAD");
-#if defined(MW2_ANDROID) || defined(__ANDROID__)
+#ifdef MW2_PHONE_LIMITS
             return true;
 #else
             return false;

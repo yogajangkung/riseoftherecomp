@@ -684,7 +684,7 @@ namespace vk::renderer::detail
     Target* EnsureTarget(const TargetKey& key, uint32_t width, uint32_t height,
                          uint32_t guestFormat)
     {
-#if defined(MW2_ANDROID) || defined(__ANDROID__)
+#ifdef MW2_PHONE_LIMITS
         // A phone's memory: no surface larger than this either way.
         constexpr uint32_t kLargestSide = 2048;
 #else

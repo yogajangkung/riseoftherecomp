@@ -44,7 +44,7 @@ namespace
     // title binds the texture once more, and decoding a file a second time
     // holds a frame up as long as the first did; but a folder of large skins
     // decoded and kept whole would be most of a phone's memory.
-#if defined(MW2_ANDROID) || defined(__ANDROID__)
+#ifdef MW2_PHONE_LIMITS
     constexpr size_t kHeldMost = size_t(32) << 20;
 #else
     constexpr size_t kHeldMost = size_t(128) << 20;

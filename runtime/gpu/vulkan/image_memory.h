@@ -16,7 +16,7 @@
 // and releases textures.
 namespace vk::imagememory
 {
-#if defined(MW2_ANDROID) || defined(__ANDROID__)
+#ifdef MW2_PHONE_LIMITS
     constexpr VkDeviceSize kBlockBytes = 16ull << 20;
 #else
     constexpr VkDeviceSize kBlockBytes = 64ull << 20;
