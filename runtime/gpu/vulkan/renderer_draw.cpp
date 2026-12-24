@@ -1750,6 +1750,8 @@ void vk::renderer::detail::DrawInSlot(const gpu::RegisterFile& r, const DrawCall
                                  VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
                                  0, 1, &barrier, 0, nullptr, 0, nullptr);
         });
+        // The pass this draw opened or found open is what it is drawn in.
+        BeginRendering(*colourTarget, colourOnly ? nullptr : depthTarget, passWidth, passHeight, extraTargets);
         g.exportsUnseen = false;
     }
     if (call.primitive == 8 && !call.indexed && (!vertex->translation.vertexFetchMask || readsExports) &&
