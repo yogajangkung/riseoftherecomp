@@ -329,10 +329,11 @@ bool vk::renderer::Initialise()
                          g.missHelp ? "; the renderer's thread builds one of them itself while it stands still for"
                                       " another" : "");
             }
-            // Off unless asked, a Mali included: on the K56 it left Call of
+            // Off unless asked or the title's (title.h), a Mali included: on the K56 it left Call of
             // Duty 4's The Bog black behind the grass along the horizon,
             // where the sky and the far town show without it.
-            g.untestedPrograms = env::Flag("MW2_UNTESTED_PROGRAMS");
+            g.untestedPrograms = env::Text("MW2_UNTESTED_PROGRAMS") ? env::Flag("MW2_UNTESTED_PROGRAMS")
+                                                                    : bool(T_UNTESTED_PROGRAMS);
             if (g.untestedPrograms)
                 LOGI("renderer: a draw with the alpha test off uses its pixel program built without the test"
                      " (MW2_UNTESTED_PROGRAMS)");
@@ -873,15 +874,17 @@ void vk::renderer::Shutdown()
         g.presentMemory[i] = VK_NULL_HANDLE;
     }
     for (auto& [address, ring] : g.resolvedTo)
-        for (Resolved& resolved : ring.copies)
-        {
-            if (resolved.view) vkDestroyImageView(g.device, resolved.view, nullptr);
-            if (resolved.gammaView) vkDestroyImageView(g.device, resolved.gammaView, nullptr);
-            if (resolved.attachmentView) vkDestroyImageView(g.device, resolved.attachmentView, nullptr);
-            DestroyResolveVolume(resolved);
-            if (resolved.image) vkDestroyImage(g.device, resolved.image, nullptr);
-            if (resolved.memory) vkFreeMemory(g.device, resolved.memory, nullptr);
-        }
+        g.spareCopies.insert(g.spareCopies.end(), std::begin(ring.copies), std::end(ring.copies));
+    for (Resolved& resolved : g.spareCopies)
+    {
+        if (resolved.view) vkDestroyImageView(g.device, resolved.view, nullptr);
+        if (resolved.gammaView) vkDestroyImageView(g.device, resolved.gammaView, nullptr);
+        if (resolved.attachmentView) vkDestroyImageView(g.device, resolved.attachmentView, nullptr);
+        DestroyResolveVolume(resolved);
+        if (resolved.image) vkDestroyImage(g.device, resolved.image, nullptr);
+        if (resolved.memory) vkFreeMemory(g.device, resolved.memory, nullptr);
+    }
+    g.spareCopies.clear();
     g.resolvedTo.clear();
     g.fetchedWidth.clear();
     g.fetchedVolume.clear();

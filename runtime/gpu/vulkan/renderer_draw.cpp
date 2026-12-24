@@ -240,7 +240,7 @@ namespace vk::renderer::detail
                 reread = &newest->reread[2];
             if (reread)
             {
-                const uint64_t key = ResolveKey(fetch.BaseAddress(), false) | (uint64_t(ring->newest + 1) << 32) |
+                const uint64_t key = newest->number | (1ull << 32) |
                                      (uint64_t(reread - newest->reread + 1) << 36);
                 ids[slot] = vk::textures::Adopt(key, reread->view, fetch, reread->width, reread->height);
                 if (ids[slot])
@@ -282,14 +282,13 @@ namespace vk::renderer::detail
                              "made %u wide from the next resolve", fetch.BaseAddress(), learned, newest->width, learned);
                     }
                 }
-                // The key names the copy, not just the guest address: an id's
+                // The key names the copy, not the guest address: an id's
                 // bindless entry is rewritten only once the GPU is done with the
-                // view behind it (ForgetViews), and with a copy per frame slot a
-                // shared id would change view every frame. The fetch says
+                // view behind it (ForgetViews), and an address has a copy per
+                // frame slot and per size. The fetch says
                 // whether the sampler linearises, and the two views of one copy
                 // are different entries, so that is part of the key too.
-                // And so is whether it is the depth's copy or the colour's
-                // (ResolveKey), and the copy's volume.
+                // And so is the copy's volume.
                 const bool linearise = !volume && !newest->depth && fetch.Linearises() && newest->gammaView;
                 // Read back through the console's curve: sampled as stored,
                 // the plain view, which is the entry a fetch that asks for
@@ -299,8 +298,8 @@ namespace vk::renderer::detail
                                                                   newest->gammaView != VK_NULL_HANDLE, newest->depth,
                                                                   volume);
                 const bool undone = readBack && undoes;
-                const uint64_t key = ResolveKey(fetch.BaseAddress(), newest->depth) |
-                                     (uint64_t(ring->newest + 1) << 32) |
+                const uint64_t key = newest->number |
+                                     (1ull << 32) |
                                      (uint64_t(linearise && !undone ? 1 : 0) << 34) |
                                      (uint64_t(volume ? 1 : 0) << 35);
                 ids[slot] = volume

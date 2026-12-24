@@ -137,9 +137,30 @@ namespace vk::renderer::detail
             width = std::max(width, into.width);
             height = std::max(height, into.height);
         }
-        // Rare -- a resolve destination that has to grow -- and both a submitted
-        // slot and the buffer being recorded may still name the image being
-        // replaced.
+        // A submitted slot and the buffer being recorded may still name the
+        // image being replaced: it is set aside, and one set aside before is
+        // taken where there is one of this shape.
+        if (into.image && !into.volumeView)
+        {
+            into.freeAfter = g.submissionSerial + 1;
+            g.spareCopies.push_back(std::exchange(into, Resolved{}));
+        }
+        const auto spare = std::find_if(g.spareCopies.begin(), g.spareCopies.end(), [&](const Resolved& s) {
+            return s.width == width && s.height == height && s.scale == scale && s.format == format &&
+                   s.depth == depth && (s.attachmentView || !attachment) && s.freeAfter <= CompletedSerial(); });
+        if (!into.image && spare != g.spareCopies.end())
+        {
+            into = *spare;
+            *spare = g.spareCopies.back();
+            g.spareCopies.pop_back();
+            into.writtenFrame = UINT64_MAX;
+            into.from = {};
+            into.exponent = 0;
+            into.guestFormat = 0;
+            for (Reread& reread : into.reread) reread.current = false;
+            return true;
+        }
+        // One with a volume beside it is rare enough to wait for.
         if (into.image) RetireBeforeDestroy();
         // The texture cache's set holds these views. Its own check -- the view
         // behind an id changed -- misses a replacement that gets the old handle
@@ -152,7 +173,9 @@ namespace vk::renderer::detail
         DestroyResolveVolume(into);
         if (into.image) vkDestroyImage(g.device, into.image, nullptr);
         if (into.memory) vkFreeMemory(g.device, into.memory, nullptr);
+        const uint32_t number = into.number ? into.number : ++g.copyNumbers;
         into = Resolved{};
+        into.number = number;
         g.resolveImagesMade++;
 
         VkImageCreateInfo info{ VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };

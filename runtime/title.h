@@ -4476,6 +4476,16 @@
 #ifndef T_FLOAT10_TARGETS
 #define T_FLOAT10_TARGETS      0
 #endif
+// Whether a draw without the alpha test uses its pixel program built without
+// the test (MW2_UNTESTED_PROGRAMS), so that what is hidden is not shaded: a
+// fifth off a frame of Rise of the Tomb Raider on an Iris Xe, and the same
+// picture to the pixel.
+#if defined(ROTTR_TITLE)
+#define T_UNTESTED_PROGRAMS    1
+#endif
+#ifndef T_UNTESTED_PROGRAMS
+#define T_UNTESTED_PROGRAMS    0
+#endif
 // Whether a vertex program fetches by an index it works out -- Rise of the
 // Tomb Raider's bones and placements, a matrix each -- so that the draw's own
 // range of vertices says nothing of what it reads there.

@@ -1174,8 +1174,7 @@ void vk::renderer::Report()
     ReportAsyncPipelines();
     for (const std::string& line : g.targetSummary) LOGI("renderer: %s", line.c_str());
     if (g.resolveImagesMade)
-        LOGI("renderer: %llu resolve destination images made (each after the first costs"
-             " a device wait)", (unsigned long long)g.resolveImagesMade);
+        LOGI("renderer: %llu resolve destination images made", (unsigned long long)g.resolveImagesMade);
     if (g.luminanceWrites)
         LOGI("renderer: resolves the title's processor reads were written back %llu times, %.1f frames after the"
              " resolve on average, with no wait",

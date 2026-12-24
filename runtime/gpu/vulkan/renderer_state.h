@@ -342,6 +342,8 @@ namespace vk::renderer::detail
         // third is a 2_10_10_10_FLOAT surface's bits, resolved as 2_10_10_10.
         uint32_t guestFormat = 0;
         Reread reread[3];
+        uint32_t number = 0;        // the image's own, for the texture cache's key
+        uint64_t freeAfter = 0;     // set aside (State::spareCopies): the last submission that may name it
     };
 
     // The size a fetch gave a resolve's copy it reads as a volume.
@@ -907,6 +909,13 @@ namespace vk::renderer::detail
         uint32_t presentWidth = 0, presentHeight = 0;
 
         std::unordered_map<uint32_t, ResolveRing> resolvedTo;
+        // Copies a resolve of another size took the place of, for the next of
+        // theirs once the GPU is done with them (MakeResolveImage). Rise of
+        // the Tomb Raider resolves nineteen a frame to memory that held
+        // another size, and waiting for the GPU at each was half the frame.
+        // shortcut: never let go before the end; trim by age if a title keeps changing sizes.
+        std::vector<Resolved> spareCopies;
+        uint32_t copyNumbers = 0;
         // The width a fetch gives the texture at a resolve destination, where
         // it is narrower than the surface's pitch: the pitch is the width
         // rounded up to 32 texels, and a fetch normalises its coordinates
