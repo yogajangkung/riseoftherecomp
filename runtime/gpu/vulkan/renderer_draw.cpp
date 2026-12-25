@@ -1557,6 +1557,7 @@ void vk::renderer::detail::DrawInSlot(const gpu::RegisterFile& r, const DrawCall
     // the surface keeps what earlier frames left there.
     const uint32_t rectangles =
         (call.primitive == 8 && !call.indexed && !vertex->rectangles) ? call.indexCount / 3 : 0;
+    uint32_t rectangleIndices = 6;
     if (call.primitive == 8 && !rectangles && !vertex->rectangles)
     { Skip("rectangle list this pass cannot expand"); return; }
 
@@ -1810,6 +1811,21 @@ void vk::renderer::detail::DrawInSlot(const gpu::RegisterFile& r, const DrawCall
         {
             vertex = expanded;
             vertexName = name;
+            // The three corners alone: the second triangle of the list written above
+            // names a vertex past the title's, which the geometry shader made another
+            // rectangle of, over the last one. Rise of the Tomb Raider's light probes
+            // from the last 64 on were then other objects', and its snow flashed.
+            static const bool once = env::Number("MW2_RECTANGLES_ONCE", 1) != 0;
+            if (rectangles && once)
+            {
+                rectangleIndices = 3;
+                const uint32_t first = place.slot << bindings::kTableIndexBits;
+                for (uint32_t corner = 0; corner < rectangles * 3; corner++)
+                {
+                    const uint32_t index = first + corner;
+                    std::memcpy(ArenaAt(place.indices) + corner * 4, &index, sizeof index);
+                }
+            }
         }
     }
     if (vertex->translation.unwrittenActs || pixel->translation.unwrittenActs) g.unwrittenActDraws++;
@@ -2445,7 +2461,7 @@ void vk::renderer::detail::DrawInSlot(const gpu::RegisterFile& r, const DrawCall
             bound.indexBuffer = g.arena;
         }
         op.set |= DrawOp::kIndexed;
-        op.count = rectangles ? rectangles * 6 : quads ? call.indexCount / 4 * 6 : call.indexCount;
+        op.count = rectangles ? rectangles * rectangleIndices : quads ? call.indexCount / 4 * 6 : call.indexCount;
         // The index buffer is the whole arena, so its offsets are whole-buffer ones.
         op.firstIndex = (g.arenaBase + place.indices) / 4;
         op.table = place.table;
