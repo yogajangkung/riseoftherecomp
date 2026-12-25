@@ -444,15 +444,21 @@ namespace
     }
 
     // The console's multiply (T_ZERO_TIMES): nought where either operand is,
-    // which the driver's is not for infinity and NaN.
+    // which the driver's is not for infinity and NaN. Nought is asked for as
+    // "smaller than any normal number", which is what the console's unit takes
+    // for nought. Not as "== 0": Mesa knows that form as its fmulz, fuses it
+    // with an add into fmadz, and Turnip's compiler (27.0.0-devel, commit
+    // 29673701c43) stops the process at one: "Unhandled ALU op: fmadz".
     Id Translator::Times(Id type, Id a, Id b)
     {
         const Id product = Emit(Op::FMul, type, { a, b });
         if (!m_zeroTimes) return product;
         const bool wide = type == m_float4;
         const Id boolean = wide ? m_bool4 : m_bool, nought = wide ? Splat(0.0f) : m_module.ConstantF(0.0f);
-        const Id either = Emit(Op::LogicalOr, boolean, { Emit(Op::FOrdEqual, boolean, { a, nought }),
-                                                         Emit(Op::FOrdEqual, boolean, { b, nought }) });
+        const float smallest = 1.17549435e-38f;      // FLT_MIN
+        const Id normal = wide ? Splat(smallest) : m_module.ConstantF(smallest);
+        auto isNought = [&](Id x) { return Emit(Op::FOrdLessThan, boolean, { Glsl450(Glsl::FAbs, type, { x }), normal }); };
+        const Id either = Emit(Op::LogicalOr, boolean, { isNought(a), isNought(b) });
         return Emit(Op::Select, type, { either, nought, product });
     }
 
