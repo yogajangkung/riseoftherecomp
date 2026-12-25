@@ -1593,7 +1593,7 @@ void vk::renderer::detail::DrawInSlot(const gpu::RegisterFile& r, const DrawCall
         if (exports && elements && packed)
         {
             const Export* room = ExportAt(low);
-            if (!room || room->low != low || room->high - low < bytes)
+            if (!room || room->carried || room->low != low || room->high - low < bytes)
             {
                 const uint32_t at = Allocate(bytes, kArenaVertices);
                 if (at == UINT32_MAX) { full = true; return; }

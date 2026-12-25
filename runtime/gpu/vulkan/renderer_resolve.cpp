@@ -34,9 +34,15 @@ namespace vk::renderer::detail
     // the GPU to draw the world while the GPU waited for the CPU to record the
     // next one. Only a slot whose arena share is half used goes early, so the
     // rest of the frame has room.
+    // And one with an export the title will load as constants (BeforeConstantLoad):
+    // Rise of the Tomb Raider makes its light probes 42% into a frame and loads
+    // them at 95%, and what is waited for there is then done or nearly.
     bool SubmitIfFilling()
     {
-        return g.arenaUsed <= g.arenaSlotBytes / 2 || Submit();
+        const bool awaited = ExportsAhead() && g.recording && g.loadedExport && g.frames < g.loadedExportFrame + 60 &&
+                             std::any_of(g.unwritten.begin(), g.unwritten.end(), [](const Unwritten& e) {
+                                 return e.slot == g.slot && e.ordinal == g.loadedExport; });
+        return (g.arenaUsed <= g.arenaSlotBytes / 2 && !awaited) || Submit();
     }
 
     // The first page that is all a copy's own: a title that uses the memory
@@ -1425,6 +1431,8 @@ void vk::renderer::Swap(uint32_t frontBuffer, [[maybe_unused]] void (*deliver)(u
     if (!g.device) return;
     // An export is loaded in the frame that made it, or not at all.
     g.unwritten.clear();
+    g.exports.clear();
+    g.exportsMade = 0;
     auto found = g.resolvedTo.find(frontBuffer & ~0xFFFu);
     if (found == g.resolvedTo.end()) return;
     Resolved& frame = found->second.copies[found->second.newest];

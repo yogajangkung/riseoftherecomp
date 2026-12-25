@@ -234,6 +234,47 @@ namespace vk::renderer::detail
         if (wasRecording) BeginFrame();
     }
 
+    // MW2_EXPORT_AHEAD=0: exports are waited for as they were, with all of the frame before them.
+    bool ExportsAhead()
+    {
+        static const bool on = env::Number("MW2_EXPORT_AHEAD", 1) != 0;
+        return on;
+    }
+
+    // What the recording before this one exported is copied into this one's
+    // share of the arena, on the chip, for the draws that read it: Rise of the
+    // Tomb Raider's outdoors draws from 125 KB a frame, and the processor
+    // waited for the submission that made it. One there is no room for is
+    // waited for so (SettleExports). `base`: that recording's share.
+    void CarryExports(uint32_t base)
+    {
+        std::vector<Export> carried;
+        std::vector<VkBufferCopy> copies;
+        for (const Export& made : g.exports)
+        {
+            if (!ExportsAhead()) break;
+            const uint32_t bytes = made.high - made.low, at = Allocate(bytes, kArenaVertices);
+            if (at == UINT32_MAX) continue;
+            carried.push_back({ made.low, made.high, at, true });
+            copies.push_back({ VkDeviceSize(base) + made.at, VkDeviceSize(g.arenaBase) + at, bytes });
+        }
+        g.exports.swap(carried);
+        g.exportsUnseen = false;
+        if (copies.empty()) return;
+        const VkBuffer arena = g.arena;
+        Record([arena, copies = std::move(copies)](VkCommandBuffer command) {
+            constexpr VkPipelineStageFlags kShaders = VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+            VkMemoryBarrier barrier{ VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr,
+                                     VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT };
+            vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                 VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &barrier, 0, nullptr, 0, nullptr);
+            vkCmdCopyBuffer(command, arena, arena, uint32_t(copies.size()), copies.data());
+            barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+            vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT, kShaders, 0, 1, &barrier, 0, nullptr, 0, nullptr);
+        });
+    }
+
     bool BeginFrame()
     {
         if (g.recording) return true;
@@ -249,6 +290,7 @@ namespace vk::renderer::detail
         // Before the slot's room is written over.
         WriteBackExports(g.slot);
         vk::gpu_time::Collect();
+        const uint32_t exportsBase = g.arenaBase;
         g.arenaBase = slot.arenaBase;
         vk::textures::BeginUploads(g.slot);
         // During a load, the textures its first frames will bind
@@ -279,10 +321,7 @@ namespace vk::renderer::detail
         g.constantTable.valid = false;
         std::memset(g.constantTableWords, 0, sizeof g.constantTableWords);
         g.fetchBlock.valid = g.booleans.valid = g.loops.valid = false;
-        // shortcut: an export is read in the recording that wrote it; one read
-        // after a submission reads guest memory, which never got it.
-        g.exports.clear();
-        g.exportsUnseen = false;
+        CarryExports(exportsBase);
         g.recording = true;
         return true;
     }
@@ -577,7 +616,7 @@ namespace vk::renderer::detail
         if (!va) { std::memset(room, 0, bytes); return; }
         SettleExports(low, bytes);
         CopySwapped(room, guest::Base() + va, bytes, endian);
-        g.unwritten.push_back({ low, bytes, endian, g.slot, room });
+        g.unwritten.push_back({ low, bytes, endian, g.slot, ++g.exportsMade, room });
     }
 
     void WriteBackExports(uint32_t slot)
@@ -876,14 +915,16 @@ void vk::renderer::BeforeConstantLoad(uint32_t physical, uint32_t size)
 {
     physical &= 0x1FFFFFFF;
     const auto overlaps = [&](const Unwritten& e) { return physical < e.low + e.bytes && e.low < physical + size; };
-    if (std::none_of(g.unwritten.begin(), g.unwritten.end(), overlaps)) return;
+    const auto found = std::find_if(g.unwritten.begin(), g.unwritten.end(), overlaps);
+    if (found == g.unwritten.end()) return;
     Stopwatch watch(g.exportNanoseconds);
     g.exportWaits++;
-    if (g.recording) { if (!Submit(true)) return; }
-    else
-        for (State::Slot& slot : g.slots)
-            if (!WaitForSlot(slot, "a memory export's draw")) return;
-    WriteBackExports(UINT32_MAX);
+    g.loadedExport = found->ordinal;
+    g.loadedExportFrame = g.frames;
+    // The chip gets what is recorded so far, and only the submission that made the export is
+    // waited for: with the frame up to here waited for, chip and processor took turns.
+    if (g.recording && !Submit()) return;
+    SettleExports(physical, size);
 }
 
 void vk::renderer::BeforeCompletion()

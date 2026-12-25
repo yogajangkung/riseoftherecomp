@@ -392,12 +392,14 @@ namespace vk::renderer::detail
     struct ResolveSurface { uint32_t bytes = 0, rowBytes = 0; uint64_t frame = 0; };
 
     // A memory export of the recording: the guest physical range its draw
-    // wrote, and where in the arena the data is.
-    struct Export { uint32_t low, high, at; };
+    // wrote, and where in the arena the data is. `carried`: a copy of what an
+    // earlier recording of the frame made (CarryExports).
+    struct Export { uint32_t low, high, at; bool carried = false; };
     // One the guest's memory does not have yet, of the frame that made it:
     // `from` is its room in the arena, in host order, and `endian` the swap
     // its stream asks for.
-    struct Unwritten { uint32_t low, bytes, endian, slot; const uint8_t* from; };
+    // `ordinal`: which of the frame's exports it is, from 1.
+    struct Unwritten { uint32_t low, bytes, endian, slot, ordinal; const uint8_t* from; };
 
     struct State
     {
@@ -405,6 +407,10 @@ namespace vk::renderer::detail
         std::vector<Export> exports;
         bool exportsUnseen = false;   // written, and no barrier yet
         std::vector<Unwritten> unwritten;
+        uint32_t exportsMade = 0;    // in this frame
+        // The ordinal of the last export loaded as constants, and the frame (SubmitIfFilling).
+        uint32_t loadedExport = 0;
+        uint64_t loadedExportFrame = 0;
         uint64_t exportWaits = 0, exportNanoseconds = 0;   // see BeforeConstantLoad
         VkDevice device = VK_NULL_HANDLE;
         VkPhysicalDevice physical = VK_NULL_HANDLE;
@@ -1569,6 +1575,7 @@ namespace vk::renderer::detail
     const Export* ExportAt(uint32_t address);
     void CopySwapped(uint8_t* to, const uint8_t* from, uint32_t bytes, uint32_t endian);
     void SeedExport(uint32_t low, uint32_t bytes, uint32_t stream2, uint8_t* room);
+    bool ExportsAhead();   // MW2_EXPORT_AHEAD
     void WriteBackExports(uint32_t slot);   // UINT32_MAX: every slot's
     void SettleExports(uint32_t physical, uint32_t size);
     bool ReadsExports(const gpu::RegisterFile& r, const shader::Translation& program);

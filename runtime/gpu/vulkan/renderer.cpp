@@ -612,7 +612,8 @@ bool vk::renderer::Initialise()
         LOGI("renderer: asking the driver for %llu MB in one buffer (%u MB of arena%s)",
              (unsigned long long)(buffer.size >> 20), wanted >> 20, withShadow ? ", 512 MB of shadow" : "");
         buffer.usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
-                       VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
+                       VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+                       VK_BUFFER_USAGE_TRANSFER_DST_BIT;   // CarryExports
         if (vk::pipeline::VertexTexels() || vk::pipeline::PixelTexels())
             buffer.usage |= VK_BUFFER_USAGE_UNIFORM_TEXEL_BUFFER_BIT;
         if (vkCreateBuffer(g.device, &buffer, nullptr, &g.arena) != VK_SUCCESS) continue;
