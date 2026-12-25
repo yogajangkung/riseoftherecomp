@@ -879,6 +879,8 @@ void vk::renderer::Shutdown()
     {
         if (resolved.view) vkDestroyImageView(g.device, resolved.view, nullptr);
         if (resolved.gammaView) vkDestroyImageView(g.device, resolved.gammaView, nullptr);
+        for (VkImageView opaque : resolved.opaqueViews)
+            if (opaque) vkDestroyImageView(g.device, opaque, nullptr);
         if (resolved.attachmentView) vkDestroyImageView(g.device, resolved.attachmentView, nullptr);
         DestroyResolveVolume(resolved);
         if (resolved.image) vkDestroyImage(g.device, resolved.image, nullptr);

@@ -298,14 +298,19 @@ namespace vk::renderer::detail
                                                                   newest->gammaView != VK_NULL_HANDLE, newest->depth,
                                                                   volume);
                 const bool undone = readBack && undoes;
+                const bool gamma = linearise && !undone;
+                static const bool opaques = env::Number("MW2_OPAQUE_COPIES", 1) != 0;
+                const VkImageView opaque = opaques && !volume && fetch.Swizzle() >> 9 == 5   // one
+                                               ? newest->opaqueViews[gamma] : VK_NULL_HANDLE;
                 const uint64_t key = newest->number |
                                      (1ull << 32) |
-                                     (uint64_t(linearise && !undone ? 1 : 0) << 34) |
+                                     (uint64_t(opaque ? 1 : 0) << 38) |
+                                     (uint64_t(gamma ? 1 : 0) << 34) |
                                      (uint64_t(volume ? 1 : 0) << 35);
                 ids[slot] = volume
                     ? vk::textures::Adopt(key, newest->volumeView, fetch, fetch.Width() * newest->scale,
                                           fetch.Height() * newest->scale, newest->volumeDepth)
-                    : vk::textures::Adopt(key, linearise && !undone ? newest->gammaView : newest->view, fetch,
+                    : vk::textures::Adopt(key, opaque ? opaque : gamma ? newest->gammaView : newest->view, fetch,
                                           newest->width * newest->scale, newest->height * newest->scale);
                 if (ids[slot])
                 {

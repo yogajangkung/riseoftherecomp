@@ -312,6 +312,11 @@ namespace vk::renderer::detail
         // gamma-encoded twice, which is a white band along the bottom of the
         // screen wherever the near depth of field blends them in.
         VkImageView gammaView = VK_NULL_HANDLE;
+        // The two again with an alpha of one, for a fetch constant whose
+        // swizzle puts the literal there. Rise of the Tomb Raider's shadow
+        // volumes leave nought in the alpha of its half-size light, and the
+        // pass that lays the light on the screen multiplies by it.
+        VkImageView opaqueViews[2]{};
         VkFormat format = VK_FORMAT_UNDEFINED;
         uint32_t width = 0, height = 0;
         uint32_t scale = 1;         // the surface's it was copied out of

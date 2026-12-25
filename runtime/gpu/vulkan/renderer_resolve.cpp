@@ -120,6 +120,8 @@ namespace vk::renderer::detail
     {
         if (copy.view) vkDestroyImageView(g.device, copy.view, nullptr);
         if (copy.gammaView) vkDestroyImageView(g.device, copy.gammaView, nullptr);
+        for (VkImageView opaque : copy.opaqueViews)
+            if (opaque) vkDestroyImageView(g.device, opaque, nullptr);
         if (copy.attachmentView) vkDestroyImageView(g.device, copy.attachmentView, nullptr);
         DestroyResolveVolume(copy);
         if (copy.image) vkDestroyImage(g.device, copy.image, nullptr);
@@ -142,6 +144,8 @@ namespace vk::renderer::detail
         {
             views.push_back(copy->view);
             if (copy->gammaView) views.push_back(copy->gammaView);
+            for (VkImageView opaque : copy->opaqueViews)
+                if (opaque) views.push_back(opaque);
             for (const Reread& reread : copy->reread)
                 if (reread.view) views.push_back(reread.view);
         }
@@ -266,6 +270,14 @@ namespace vk::renderer::detail
             view.format = srgb;
             if (vkCreateImageView(g.device, &view, nullptr, &into.gammaView) != VK_SUCCESS)
                 into.gammaView = VK_NULL_HANDLE;
+        }
+        view.components.a = VK_COMPONENT_SWIZZLE_ONE;
+        for (uint32_t i = 0; i < 2 && !depth; i++)
+        {
+            view.format = i ? srgb : format;
+            if (view.format == VK_FORMAT_UNDEFINED ||
+                vkCreateImageView(g.device, &view, nullptr, &into.opaqueViews[i]) != VK_SUCCESS)
+                into.opaqueViews[i] = VK_NULL_HANDLE;
         }
         into.format = format;
         into.width = width;
