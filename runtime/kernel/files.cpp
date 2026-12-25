@@ -618,6 +618,24 @@ namespace
         }
 #endif
 
+#ifdef ROTTR_TITLE
+        // The disc's root, listed for its *.nfo: bigfile.000.nfo names the features the disc
+        // has. Without them the level after the zipline "is still being installed", and the
+        // screen that says so, which this version has no movie for, ends the game.
+        if (relative.empty() && !writable && (at.volume || !root.empty()) && (options & FILE_DIRECTORY_FILE) &&
+            disposition == FILE_OPEN)
+        {
+            auto f = std::make_shared<FileObject>();
+            if (root.empty()) f->volume = at.volume;
+            else f->path = root;
+            f->isDirectory = true;
+            information = FILE_OPENED;
+            handleOut = InsertHandle(f);
+            if (TraceFiles()) LOGK("open %s -> the disc's root (to list)", guestPath.c_str());
+            return X_STATUS_SUCCESS;
+        }
+#endif
+
         fs::path resolved;
         bool existed = false;
         // A mods directory laid over the read-only devices, and only when
