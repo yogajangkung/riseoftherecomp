@@ -241,22 +241,28 @@ namespace vk::renderer::detail
         return on;
     }
 
-    // What the recording before this one exported is copied into this one's
-    // share of the arena, on the chip, for the draws that read it: Rise of the
-    // Tomb Raider's outdoors draws from 125 KB a frame, and the processor
-    // waited for the submission that made it. One there is no room for is
-    // waited for so (SettleExports). `base`: that recording's share.
-    void CarryExports(uint32_t base)
+    // What this recording exported is copied into the start of the next one's
+    // share of the arena, on the chip, for the draws there that read it: Rise
+    // of the Tomb Raider's outdoors draws from 125 KB a frame (Lara's head),
+    // and the processor waited for the submission that made it. At the end of
+    // the submission that made it, and into room the processor never writes:
+    // copied by the next one, the source was written over as soon as this
+    // one's fence was signalled, and the head's corners flew across the
+    // screen. What there is no room for is waited for (SettleExports).
+    void CarryExports()
     {
         std::vector<Export> carried;
         std::vector<VkBufferCopy> copies;
-        for (const Export& made : g.exports)
+        const uint32_t next = g.slots[(g.slot + 1) % kFrameSlots].arenaBase;
+        uint32_t used = 0;
+        // The newest first: one left out leaves out all before it, which it may stand over.
+        for (auto made = g.exports.rbegin(); ExportsAhead() && made != g.exports.rend(); ++made)
         {
-            if (!ExportsAhead()) break;
-            const uint32_t bytes = made.high - made.low, at = Allocate(bytes, kArenaVertices);
-            if (at == UINT32_MAX) continue;
-            carried.push_back({ made.low, made.high, at, true });
-            copies.push_back({ VkDeviceSize(base) + made.at, VkDeviceSize(g.arenaBase) + at, bytes });
+            const uint32_t bytes = made->high - made->low;
+            if (used + bytes > kCarriedBytes) break;
+            carried.insert(carried.begin(), { made->low, made->high, used, true });
+            copies.push_back({ VkDeviceSize(g.arenaBase) + made->at, VkDeviceSize(next) + used, bytes });
+            used = (used + bytes + g.uniformAlignment - 1) & ~(g.uniformAlignment - 1);
         }
         g.exports.swap(carried);
         g.exportsUnseen = false;
@@ -265,8 +271,10 @@ namespace vk::renderer::detail
         Record([arena, copies = std::move(copies)](VkCommandBuffer command) {
             constexpr VkPipelineStageFlags kShaders = VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
             VkMemoryBarrier barrier{ VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr,
-                                     VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT };
-            vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                     VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT,
+                                     VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT };
+            // After the draws that read what the room held before, too.
+            vkCmdPipelineBarrier(command, kShaders | VK_PIPELINE_STAGE_TRANSFER_BIT,
                                  VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &barrier, 0, nullptr, 0, nullptr);
             vkCmdCopyBuffer(command, arena, arena, uint32_t(copies.size()), copies.data());
             barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -290,7 +298,6 @@ namespace vk::renderer::detail
         // Before the slot's room is written over.
         WriteBackExports(g.slot);
         vk::gpu_time::Collect();
-        const uint32_t exportsBase = g.arenaBase;
         g.arenaBase = slot.arenaBase;
         vk::textures::BeginUploads(g.slot);
         // During a load, the textures its first frames will bind
@@ -312,7 +319,7 @@ namespace vk::renderer::detail
         });
         BeginSegmentBuffer();
         PassTimesBegin(g.slot);
-        g.arenaUsed = 0;
+        g.arenaUsed = kCarriedBytes;
         BeginKeptVertices();
         g.indexStream = g.tableStream = {};
         g.drawTableOpen = false;
@@ -321,7 +328,6 @@ namespace vk::renderer::detail
         g.constantTable.valid = false;
         std::memset(g.constantTableWords, 0, sizeof g.constantTableWords);
         g.fetchBlock.valid = g.booleans.valid = g.loops.valid = false;
-        CarryExports(exportsBase);
         g.recording = true;
         return true;
     }
@@ -527,6 +533,7 @@ namespace vk::renderer::detail
         if (g.currentColour || g.currentDepth) PassTimesEndedBy("instances opened after a submission");
         EndPass();
         PassTimesMark("at a submission's end: what no mark before it waited for");
+        CarryExports();
         // The host reads what the draws exported (WriteBackExports).
         if (!g.unwritten.empty())
             Record([](VkCommandBuffer command) {

@@ -395,6 +395,8 @@ namespace vk::renderer::detail
     // wrote, and where in the arena the data is. `carried`: a copy of what an
     // earlier recording of the frame made (CarryExports).
     struct Export { uint32_t low, high, at; bool carried = false; };
+    // The start of every slot's share, where they are copied to. The chip's alone.
+    constexpr uint32_t kCarriedBytes = 1u << 20;
     // One the guest's memory does not have yet, of the frame that made it:
     // `from` is its room in the arena, in host order, and `endian` the swap
     // its stream asks for.

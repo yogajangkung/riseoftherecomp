@@ -2682,7 +2682,7 @@ void vk::renderer::Draw(const gpu::RegisterFile& r, const DrawCall& call)
     // share with nothing kept cannot hold it either.
     for (;;)
     {
-        const bool first = !g.recording || !g.arenaUsed;
+        const bool first = !g.recording || g.arenaUsed <= kCarriedBytes;
         bool full = false;
         DrawInSlot(r, call, full);
         if (!full) return;
