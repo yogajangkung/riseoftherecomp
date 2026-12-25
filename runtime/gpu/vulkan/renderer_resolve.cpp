@@ -158,7 +158,8 @@ namespace vk::renderer::detail
     // the title's size as that surface. `attachment`: a multisampled depth
     // surface is resolved into it (Resolved::attachmentView).
     bool MakeResolveImage(Resolved& into, uint32_t width, uint32_t height, uint32_t scale,
-                          VkFormat format, bool depth = false, bool exact = false, bool attachment = false)
+                          VkFormat format, bool depth = false, bool exact = false, bool attachment = false,
+                          VkExtent2D part = {})
     {
         // Grow only within a frame: the second shadow cascade lands inside the
         // surface the first one made, and must not throw the first away.
@@ -168,7 +169,8 @@ namespace vk::renderer::detail
         // image, so an image wider than the surface stretches what it holds.
         const bool fits = exact ? into.width == width && into.height == height
                                 : into.width >= width && into.height >= height;
-        const bool same = into.image && into.format == format && into.depth == depth && into.scale == scale &&
+        const auto sized = [&](const Resolved& s) { return s.part.width == part.width && s.part.height == part.height; };
+        const bool same = into.image && into.format == format && into.depth == depth && into.scale == scale && sized(into) &&
                           (into.attachmentView || !attachment);
         if (same && fits) return true;
         if (!exact && same)
@@ -187,7 +189,7 @@ namespace vk::renderer::detail
         }
         const auto spare = std::find_if(g.spareCopies.begin(), g.spareCopies.end(), [&](const Resolved& s) {
             return s.width == width && s.height == height && s.scale == scale && s.format == format &&
-                   s.depth == depth && (s.attachmentView || !attachment) && s.freeAfter <= CompletedSerial(); });
+                   s.depth == depth && sized(s) && (s.attachmentView || !attachment) && s.freeAfter <= CompletedSerial(); });
         if (!into.image && spare != g.spareCopies.end())
         {
             into = *spare;
@@ -215,7 +217,7 @@ namespace vk::renderer::detail
         VkImageCreateInfo info{ VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
         info.imageType = VK_IMAGE_TYPE_2D;
         info.format = format;
-        info.extent = { width * scale, height * scale, 1 };
+        info.extent = part.width ? VkExtent3D{ part.width, part.height, 1 } : VkExtent3D{ width * scale, height * scale, 1 };
         info.mipLevels = 1;
         info.arrayLayers = 1;
         info.samples = VK_SAMPLE_COUNT_1_BIT;
@@ -283,6 +285,7 @@ namespace vk::renderer::detail
         into.width = width;
         into.height = height;
         into.scale = scale;
+        into.part = part;
         into.depth = depth;
         LOGI("renderer: %ux%u image for a %s resolve destination", width * scale,
              height * scale,
@@ -1037,9 +1040,11 @@ void vk::renderer::Resolve(const gpu::RegisterFile& r)
         // surface's twin.
         const bool direct = from->samples != VK_SAMPLE_COUNT_1_BIT && row == 0 && column == 0 &&
                             (firstThisFrame || into.attachmentView);
+        const bool part = KeepsPart(*from, { int32_t(destX), int32_t(destY) }, width, height, imageWidth, imageHeight) &&
+                          !rect.offset.x && !rect.offset.y;
         if (!destination || !width || !height ||
             !MakeResolveImage(into, imageWidth, imageHeight, from->scale, from->format, true, firstThisFrame,
-                              direct))
+                              direct, part ? VkExtent2D{ from->drawnWidth, from->drawnHeight } : VkExtent2D{}))
         {
             Skip("depth resolve destination image");
             SubmitIfFilling();
@@ -1070,7 +1075,7 @@ void vk::renderer::Resolve(const gpu::RegisterFile& r)
             // depth-only view, so its stencil is never read. The scene's
             // depth drawn smaller is stretched as its colour is, unfiltered.
             const VkImage intoImage = into.image;
-            if (DrawnSmaller(source))
+            if (DrawnSmaller(source) && !part)
             {
                 const VkImageBlit blit = SceneBlit(source, VK_IMAGE_ASPECT_DEPTH_BIT, at,
                                                    { int32_t(destX), int32_t(toY) }, across, rows);
@@ -1086,7 +1091,8 @@ void vk::renderer::Resolve(const gpu::RegisterFile& r)
                 copy.srcOffset = Scaled(at.x, at.y, 0, source.scale);
                 copy.dstSubresource = copy.srcSubresource;
                 copy.dstOffset = Scaled(int32_t(destX), int32_t(toY), 0, source.scale);
-                copy.extent = { across * source.scale, rows * source.scale, 1 };
+                copy.extent = part ? VkExtent3D{ source.drawnWidth, source.drawnHeight, 1 }
+                                   : VkExtent3D{ across * source.scale, rows * source.scale, 1 };
                 Record([=](VkCommandBuffer command) {
                     vkCmdCopyImage(command, fromImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                                    intoImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
@@ -1278,9 +1284,12 @@ void vk::renderer::Resolve(const gpu::RegisterFile& r)
     // half was a quarter of the screen with the older copy round it.
     static const bool shrinks = env::Number("MW2_COPIES_SHRINK", 1) != 0;
     const bool otherSurface = shrinks && !destX && !destY && surfaceWidth < into.width && surfaceHeight < into.height;
+    const bool part = across * down == 1 &&
+                      KeepsPart(*source, { int32_t(destX), int32_t(destY) }, width, height, surfaceWidth, surfaceHeight);
     if (!destination || !width || !height ||
         !MakeResolveImage(into, surfaceWidth, surfaceHeight, source->scale, source->format, false,
-                          firstThisFrame || otherSurface))
+                          firstThisFrame || otherSurface, false,
+                          part ? VkExtent2D{ source->drawnWidth, source->drawnHeight } : VkExtent2D{}))
     {
         Skip("resolve destination image");
         SubmitIfFilling();
@@ -1330,7 +1339,7 @@ void vk::renderer::Resolve(const gpu::RegisterFile& r)
                                intoImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, filter);
             });
         }
-        else if (DrawnSmaller(*source))
+        else if (DrawnSmaller(*source) && !part)
         {
             // The part of the scene this frame drew, over the rectangle the
             // title names (renderer_scene.cpp).
@@ -1347,7 +1356,8 @@ void vk::renderer::Resolve(const gpu::RegisterFile& r)
             copy.srcOffset = Scaled(int32_t(destX), int32_t(destY), 0, source->scale);
             copy.dstSubresource = copy.srcSubresource;
             copy.dstOffset = copy.srcOffset;
-            copy.extent = { width * source->scale, height * source->scale, 1 };
+            copy.extent = part ? VkExtent3D{ source->drawnWidth, source->drawnHeight, 1 }
+                               : VkExtent3D{ width * source->scale, height * source->scale, 1 };
             Record([=](VkCommandBuffer command) {
                 vkCmdCopyImage(command, sourceImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                                intoImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
@@ -1484,7 +1494,8 @@ void vk::renderer::Swap(uint32_t frontBuffer, [[maybe_unused]] void (*deliver)(u
 
     VkImageBlit blit{};
     blit.srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
-    blit.srcOffsets[1] = Scaled(int32_t(frame.width), int32_t(frame.height), 1, frame.scale);
+    blit.srcOffsets[1] = frame.part.width ? VkOffset3D{ int32_t(frame.part.width), int32_t(frame.part.height), 1 }
+                                          : Scaled(int32_t(frame.width), int32_t(frame.height), 1, frame.scale);
     blit.dstSubresource = blit.srcSubresource;
     blit.dstOffsets[1] = { int32_t(g.presentWidth), int32_t(g.presentHeight), 1 };
     const VkImage frameImage = frame.image;

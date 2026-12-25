@@ -242,7 +242,10 @@ namespace vk::renderer::detail
             {
                 const uint64_t key = newest->number | (1ull << 32) |
                                      (uint64_t(reread - newest->reread + 1) << 36);
-                ids[slot] = vk::textures::Adopt(key, reread->view, fetch, reread->width, reread->height);
+                // The title's size, whatever part of the scene the image is.
+                const bool part = newest->part.width && reread == &newest->reread[2];
+                ids[slot] = vk::textures::Adopt(key, reread->view, fetch, part ? newest->width : reread->width,
+                                                part ? newest->height : reread->height);
                 if (ids[slot])
                 {
                     note(slot, 1, newest->exponent, false, false);

@@ -717,7 +717,8 @@ namespace vk::renderer::detail
                           (unsigned long long)g.frames, address & ~1u,
                           resolved.depth ? "_depth" : "");
             DumpImage(resolved.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                      resolved.width * resolved.scale, resolved.height * resolved.scale, name,
+                      resolved.part.width ? resolved.part.width : resolved.width * resolved.scale,
+                      resolved.part.height ? resolved.part.height : resolved.height * resolved.scale, name,
                       resolved.depth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT,
                       resolved.format);
         }
@@ -746,7 +747,8 @@ namespace vk::renderer::detail
                       (unsigned long long)g.frames, ordinal++, destination, into.depth ? "depth" : "colour",
                       from.baseTile, from.pitch, 1u << from.samples);
         DumpImage(into.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                  into.width * into.scale, into.height * into.scale, name,
+                  into.part.width ? into.part.width : into.width * into.scale,
+                  into.part.height ? into.part.height : into.height * into.scale, name,
                   into.depth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT, into.format);
         BeginFrame();
     }

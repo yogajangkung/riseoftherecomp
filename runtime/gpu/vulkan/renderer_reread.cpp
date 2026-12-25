@@ -238,7 +238,8 @@ namespace vk::renderer::detail
     {
         Reread& into = from.reread[2];
         into.current = false;
-        const uint32_t width = from.width * from.scale, height = from.height * from.scale;
+        const uint32_t width = from.part.width ? from.part.width : from.width * from.scale,
+                       height = from.part.height ? from.part.height : from.height * from.scale;
         if (!MakePipelines()) return;
         // The table is read by the other program alone; the set names one all the same.
         if (Fits(into, width, height) || Make(from.view, into, VK_FORMAT_R16G16B16A16_SFLOAT, { 0 }, width, height))

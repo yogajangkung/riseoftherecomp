@@ -320,6 +320,9 @@ namespace vk::renderer::detail
         VkFormat format = VK_FORMAT_UNDEFINED;
         uint32_t width = 0, height = 0;
         uint32_t scale = 1;         // the surface's it was copied out of
+        // The image's own size where it holds the part of the scene that was
+        // drawn, unstretched (KeepsPart); nought where it is the title's.
+        VkExtent2D part{};
         // A depth resolve is sampled through a depth-only view; the title reads
         // the scene's depth as an ordinary texture.
         bool depth = false;
@@ -1473,6 +1476,18 @@ namespace vk::renderer::detail
     inline bool DrawnSmaller(const Target& target)
     {
         return target.drawnWidth && (target.drawnWidth != g.scene.width || target.drawnHeight != g.scene.height);
+    }
+    // Whether a copy of `width` by `height` out of `from` is made the size the
+    // scene was drawn at: the whole scene, where a fetch is told the title's
+    // size of it. Stretched over the title's, a pixel of the next pass over
+    // the same part read a blend of its own texel and its neighbours', and
+    // the light behind an edge lit a white line along it.
+    inline bool KeepsPart(const Target& from, VkOffset2D at, uint32_t width, uint32_t height, uint32_t surfaceWidth,
+                          uint32_t surfaceHeight)
+    {
+        static const bool on = env::Number("MW2_SCENE_PARTS", 1) != 0;
+        return on && DrawnSmaller(from) && vk::pipeline::PixelTexels() && !at.x && !at.y &&
+               width == g.scene.width && height == g.scene.height && surfaceWidth == width && surfaceHeight == height;
     }
     VkImageBlit SceneBlit(const Target& from, VkImageAspectFlags aspect, VkOffset2D at, VkOffset2D into,
                           uint32_t width, uint32_t height);
