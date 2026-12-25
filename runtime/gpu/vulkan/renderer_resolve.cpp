@@ -1272,9 +1272,15 @@ void vk::renderer::Resolve(const gpu::RegisterFile& r)
                                        room(source->height / down, destY) });
     Resolved& into = ResolveCopyFor(destination, false, &r);
     const bool firstThisFrame = into.writtenFrame != g.frames;
+    // A surface smaller both ways than what the frame left here is another
+    // texture. Rise of the Tomb Raider's close shots copy the scene out whole
+    // and then at half its size to one address, and in the larger image the
+    // half was a quarter of the screen with the older copy round it.
+    static const bool shrinks = env::Number("MW2_COPIES_SHRINK", 1) != 0;
+    const bool otherSurface = shrinks && !destX && !destY && surfaceWidth < into.width && surfaceHeight < into.height;
     if (!destination || !width || !height ||
         !MakeResolveImage(into, surfaceWidth, surfaceHeight, source->scale, source->format, false,
-                          firstThisFrame))
+                          firstThisFrame || otherSurface))
     {
         Skip("resolve destination image");
         SubmitIfFilling();
