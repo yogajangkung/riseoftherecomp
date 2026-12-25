@@ -4476,6 +4476,17 @@
 #ifndef T_FLOAT10_TARGETS
 #define T_FLOAT10_TARGETS      0
 #endif
+// Whether the scene is as large as the frame and told from it by its place in
+// the frame, not by its pitch: Rise of the Tomb Raider draws both at 1280x720, and
+// the scene is all of that size up to the last of its light, which alone is in
+// 2_10_10_10_FLOAT; the post effects and the HUD come after. Its frame is given the console's thirtieth
+// of a second whatever the limit (renderer_scene.cpp).
+#if defined(ROTTR_TITLE)
+#define T_SCENE_BY_LIGHT      1
+#endif
+#ifndef T_SCENE_BY_LIGHT
+#define T_SCENE_BY_LIGHT      0
+#endif
 // Whether a draw without the alpha test uses its pixel program built without
 // the test (MW2_UNTESTED_PROGRAMS), so that what is hidden is not shaded: a
 // fifth off a frame of Rise of the Tomb Raider on an Iris Xe, and the same

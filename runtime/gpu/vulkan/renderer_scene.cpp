@@ -69,6 +69,7 @@ namespace vk::renderer::detail
         // that is longer.
         double FrameNanoseconds()
         {
+            if constexpr (T_SCENE_BY_LIGHT) return 1e9 / 30.0;
             const double hz = frame_rate::DisplayHz();
             const double limit = double(frame_rate::Limit());
             double rate = limit > 0 && (hz <= 0 || limit < hz) ? limit : hz;
@@ -112,11 +113,11 @@ namespace vk::renderer::detail
         const uint64_t ceiling = env::Number("MW2_SCENE_CEILING", 0);
         if (!on && !fixed && ceiling && ceiling < 100) fixed = unsigned(ceiling);
         if (!on && !fixed) return false;
-        const render::Size size = render::SceneAsked(), frame = render::Frame();
+        const render::Size frame = render::Frame(), size = T_SCENE_BY_LIGHT ? frame : render::SceneAsked();
         // A surface is a whole number of EDRAM tiles wide, and the scene's
         // are told from the frame's by that width.
         const uint32_t pitch = (size.width + 79) / 80 * 80;
-        if (pitch == (frame.width + 79) / 80 * 80 || g.scale != 1)
+        if ((!T_SCENE_BY_LIGHT && pitch == (frame.width + 79) / 80 * 80) || g.scale != 1)
         {
             LOGI("renderer: the scene keeps its size: %s", g.scale != 1 ? "MW2_SCALE draws it larger"
                                                                          : "its surfaces are as wide as the frame's");

@@ -875,6 +875,8 @@ namespace vk::renderer::detail
             bool stepping = true;
             uint32_t fixed = 0, turn = 0;
             uint32_t pitch = 0;             // of the scene's surfaces in EDRAM
+            // T_SCENE_BY_LIGHT: the last frame with light drawn, and the one before it.
+            uint64_t litIn = 0, litBefore = 0;
             uint32_t width = 0, height = 0; // the title's scene
             // What this frame's scene is drawn as, and the step it is of.
             uint32_t drawnWidth = 0, drawnHeight = 0, level = 0;

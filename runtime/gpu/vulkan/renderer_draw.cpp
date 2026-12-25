@@ -1441,7 +1441,22 @@ void vk::renderer::detail::DrawInSlot(const gpu::RegisterFile& r, const DrawCall
     // A surface of the scene's is drawn in this frame's part of it
     // (renderer_scene.cpp), its depth with it: single-sampled ones that a
     // resolve can stretch out of, at the title's own size.
-    const bool ofScene = g.scene.on && usePitch == g.scene.pitch && passScale == 1 &&
+    bool beforePost = true;
+    if constexpr (T_SCENE_BY_LIGHT)
+    {
+        // 2_10_10_10_FLOAT, and as 16_16_16_16. What comes before the light is
+        // the scene's if the frame before had any (a menu's has not), and then
+        // alone is the light: its depth is that of what came before.
+        const bool light = (colour.Format() == 3 || colour.Format() == 12) && usePitch == g.scene.pitch;
+        if (light && g.scene.litIn != g.frames)
+        {
+            g.scene.litBefore = g.scene.litIn;
+            g.scene.litIn = g.frames;
+        }
+        const bool lit = g.scene.litIn == g.frames;
+        beforePost = (light || !lit) && (lit ? g.scene.litBefore : g.scene.litIn) + 1 == g.frames;
+    }
+    const bool ofScene = g.scene.on && beforePost && usePitch == g.scene.pitch && passScale == 1 &&
                          colourTarget->samples == VK_SAMPLE_COUNT_1_BIT && colourTarget->stretches &&
                          depthTarget->stretches;
     colourTarget->drawnWidth = depthTarget->drawnWidth = ofScene ? g.scene.drawnWidth : 0;

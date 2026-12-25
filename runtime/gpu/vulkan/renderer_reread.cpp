@@ -294,6 +294,8 @@ namespace vk::renderer::detail
                       VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, kColourAccess,
                       VK_PIPELINE_STAGE_TRANSFER_BIT, kColourStages);
         target.lastDraw = from->lastDraw;
+        target.drawnWidth = from->drawnWidth;    // a scene's part comes over as one
+        target.drawnHeight = from->drawnHeight;
     }
 }
 
