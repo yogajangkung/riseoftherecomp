@@ -38,7 +38,8 @@ namespace kernel
     const uint8_t* Spa(uint32_t& size);
 
     uint32_t AllocateGuest(uint32_t size, uint32_t alignment = 16);
-    uint32_t AllocatePhysical(uint32_t size, uint32_t alignment = 4096);
+    uint32_t AllocatePhysical(uint32_t size, uint32_t alignment = 4096, uint32_t limit = UINT32_MAX);
+    uint32_t AllocatePhysicalAt(uint32_t address, uint32_t size);   // 0 where any of it is taken
 #if defined(BO1_TITLE)
     // What Black Ops' NtAllocateVirtualMemory hands out (guest::kVirtualBase).
     uint32_t AllocateVirtual(uint32_t size, uint32_t alignment);

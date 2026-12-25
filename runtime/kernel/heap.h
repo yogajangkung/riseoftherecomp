@@ -31,8 +31,10 @@ namespace kernel
         Heap(const char* heapName, uint32_t base, uint32_t limit)
             : name(heapName), end(limit), top(base) {}
 
-        uint32_t Alloc(uint32_t size, uint32_t align)
+        // `limit`: where the block has to end by, for a caller that names a highest address.
+        uint32_t Alloc(uint32_t size, uint32_t align, uint32_t limit = UINT32_MAX)
         {
+            if (limit > end) limit = end;
             if (!size) return 0;
             std::lock_guard held(lock);
             allocations++;
@@ -41,6 +43,7 @@ namespace kernel
                 const uint32_t start = it->first, length = it->second;
                 const uint32_t at = (start + align - 1) & ~(align - 1);
                 if (uint64_t(at) + size > uint64_t(start) + length) continue;
+                if (uint64_t(at) + size > limit) return 0;   // the rest are higher still
                 free.erase(it);
                 if (at > start) free[start] = at - start;
                 if (at + size < start + length) free[at + size] = start + length - (at + size);
@@ -50,9 +53,40 @@ namespace kernel
             }
             const uint32_t from = top.load(std::memory_order_relaxed);
             const uint32_t at = (from + align - 1) & ~(align - 1);
-            if (uint64_t(at) + size > end) return 0;
+            if (uint64_t(at) + size > limit) return 0;
+            if (auto above = live.lower_bound(from); above != live.end() && above->first < at + size) return 0;   // AllocAt's
             if (at > from) free[from] = at - from;
             top.store(at + size, std::memory_order_release);
+            return Took(at, size);
+        }
+
+        // The block at an address of the caller's choice, or 0 where any of it is taken. One above
+        // `top` leaves it where it is, and its memory is not kept for reuse below.
+        uint32_t AllocAt(uint32_t at, uint32_t size)
+        {
+            if (!size) return 0;
+            std::lock_guard held(lock);
+            const uint64_t to = uint64_t(at) + size;
+            if (at >= top.load(std::memory_order_relaxed))
+            {
+                auto next = live.upper_bound(at);
+                if (to > end || (next != live.end() && next->first < to)) return 0;
+                if (next != live.begin() && (--next, uint64_t(next->first) + next->second > at)) return 0;
+            }
+            else
+            {
+                auto it = free.upper_bound(at);
+                if (it == free.begin()) return 0;
+                --it;
+                const uint32_t start = it->first;
+                const uint64_t stop = uint64_t(start) + it->second;
+                if (to > stop) return 0;
+                free.erase(it);
+                if (at > start) free[start] = at - start;
+                if (to < stop) free[uint32_t(to)] = uint32_t(stop - to);
+            }
+            allocations++;
+            std::memset(guest::Base() + at, 0, size);
             return Took(at, size);
         }
 
@@ -73,6 +107,7 @@ namespace kernel
             liveBytes -= length;
             live.erase(it);
             generation.fetch_add(1, std::memory_order_release);
+            if (start >= top.load(std::memory_order_relaxed)) return true;
             if (auto after = free.find(start + length); after != free.end())
             {
                 length += after->second;

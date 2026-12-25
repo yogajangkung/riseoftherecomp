@@ -344,7 +344,7 @@ const uint8_t* kernel::Spa(uint32_t& size)
 }
 
 uint32_t kernel::AllocateGuest(uint32_t size, uint32_t alignment) { return g_heap.Alloc(size, alignment); }
-uint32_t kernel::AllocatePhysical(uint32_t size, uint32_t alignment) { return g_phys.Alloc(size, alignment); }
+uint32_t kernel::AllocatePhysical(uint32_t size, uint32_t alignment, uint32_t limit) { return g_phys.Alloc(size, alignment, limit); }
 bool     kernel::FreeGuest(uint32_t address) { return g_heap.Free(address); }
 bool     kernel::FreePhysical(uint32_t address) { return g_phys.Free(address); }
 #if defined(BO1_TITLE)
@@ -458,6 +458,14 @@ uint32_t kernel::PhysicalHighWater() { return g_phys.HighWater(); }
 // past both arenas' marks, for the recorder, which else stops at the mark.
 static std::atomic<uint32_t> g_physicalReached{ 0 };
 uint32_t kernel::PhysicalReached() { return g_physicalReached.load(std::memory_order_relaxed); }
+
+uint32_t kernel::AllocatePhysicalAt(uint32_t address, uint32_t size)
+{
+    const uint32_t at = g_phys.AllocAt(address, size);
+    uint32_t reached = g_physicalReached.load(std::memory_order_relaxed);
+    while (at && at + size > reached && !g_physicalReached.compare_exchange_weak(reached, at + size)) {}
+    return at;
+}
 
 // A recorded command stream's (gpu/stream.h).
 namespace

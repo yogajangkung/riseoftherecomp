@@ -216,9 +216,28 @@ PPC_FUNC(__imp__MmAllocatePhysicalMemoryEx)
     // one 444 MB block for nearly all of its memory with alignment 0x1000, and
     // on a 4 KB boundary its own sub-allocators corrupt the script compiler's
     // data during level loads (docs/runtime.md).
+#ifdef ROTTR_TITLE
+    // Rise of the Tomb Raider sizes the console's memory by asking for 64 KB at an address of its
+    // own choice, from 512 MB down, until one is given (sub_82537920). It keeps the top 48 MB of
+    // that for its render targets, colour tables and frame's buffers, whose pages it asks for by
+    // address, and names the start of that as the highest address of everything else. Answered
+    // without its limits, minutes of play put sound buffers in the colour tables.
+    if (minAddr)
+    {
+        const bool there = maxAddr < guest::kPhysicalEnd - guest::kPhysicalBase && minAddr + size - 1 <= maxAddr;
+        ctx.r3.u64 = there ? kernel::AllocatePhysicalAt(guest::kPhysicalBase + minAddr, (size + 0xFFF) & ~0xFFFu) : 0;
+        return;
+    }
+    // 64 KB pages where it asks for them (MEM_LARGE_PAGES, MEM_16MB_PAGES), 4 KB otherwise: it has
+    // blocks of 8 KB by the thousand, and with 64 KB to each its memory ran into that top.
+    const uint32_t kPageAlignment = (ctx.r5.u32 & 0xA0000000u) ? 0x10000 : 0x1000;
+    const uint32_t limit = maxAddr < guest::kPhysicalEnd - guest::kPhysicalBase ? guest::kPhysicalBase + maxAddr + 1 : guest::kPhysicalEnd;
+#else
     constexpr uint32_t kPageAlignment = 0x10000;
+    constexpr uint32_t limit = guest::kPhysicalEnd;
+#endif
     if (alignment < kPageAlignment) alignment = kPageAlignment;
-    uint32_t addr = kernel::AllocatePhysical((size + 0xFFF) & ~0xFFFu, alignment);
+    uint32_t addr = kernel::AllocatePhysical((size + 0xFFF) & ~0xFFFu, alignment, limit);
     if (!addr)
         LOGW("MmAllocatePhysicalMemoryEx: out of physical heap (%u bytes, align %u, range %08X..%08X; %u MB already handed out)",
              size, alignment, minAddr, maxAddr,

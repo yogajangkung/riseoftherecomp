@@ -55,7 +55,8 @@ namespace
 namespace kernel
 {
     uint32_t AllocateGuest(uint32_t size, uint32_t alignment) { return g_fakeHeap.Alloc(size, alignment); }
-    uint32_t AllocatePhysical(uint32_t size, uint32_t alignment) { return g_fakePhysical.Alloc(size, alignment); }
+    uint32_t AllocatePhysical(uint32_t size, uint32_t alignment, uint32_t limit) { return g_fakePhysical.Alloc(size, alignment, limit); }
+    uint32_t AllocatePhysicalAt(uint32_t address, uint32_t size) { return g_fakePhysical.AllocAt(address, size); }
     bool FreeGuest(uint32_t address) { return g_fakeHeap.Free(address); }
     bool FreePhysical(uint32_t address) { return g_fakePhysical.Free(address); }
 #if defined(BO1_TITLE)

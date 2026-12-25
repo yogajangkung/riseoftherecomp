@@ -126,6 +126,27 @@ namespace
         assert(h.Alloc(0x1000, 16) == 0);              // but there is no hole that large
     }
 
+    // A block at an address of the caller's choice, and a highest address.
+    void ChosenAddress()
+    {
+        Heap h("test", kBase, kBase + 0x1000);
+        assert(h.AllocAt(kBase + 0x1000, 0x100) == 0);             // past the end
+        assert(h.AllocAt(kBase + 0xF00, 0x200) == 0);
+        assert(h.AllocAt(kBase + 0x800, 0x100) == kBase + 0x800);
+        assert(h.AllocAt(kBase + 0x880, 0x100) == 0);              // taken
+        assert(h.AllocAt(kBase + 0x780, 0x100) == 0);
+        assert(h.HighWater() == kBase);
+        assert(h.Alloc(0x900, 16) == 0);                           // never over the chosen one
+        assert(h.Alloc(0x400, 16, kBase + 0x3FF) == 0);
+        assert(h.Alloc(0x400, 16, kBase + 0x400) == kBase);
+        assert(h.Free(kBase + 0x800));
+        assert(h.AllocAt(kBase + 0x800, 0x100) == kBase + 0x800);  // given back, given again
+        assert(h.Free(kBase));
+        assert(h.AllocAt(kBase + 0x100, 0x100) == kBase + 0x100);  // out of a freed block
+        assert(h.Alloc(0x200, 16) == kBase + 0x200);
+        assert(h.Alloc(0x100, 16) == kBase);
+    }
+
     void ManyThreads()
     {
         Heap h("t", kBase, kEnd);
@@ -201,6 +222,7 @@ int main()
     FirstFitAndCoalescing();
     ReusedMemoryIsZeroed();
     Exhaustion();
+    ChosenAddress();
     ManyThreads();
     std::puts("kernel-heap-test ok");
     return 0;
