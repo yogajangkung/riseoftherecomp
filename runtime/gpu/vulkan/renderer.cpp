@@ -302,13 +302,21 @@ bool vk::renderer::Initialise()
             // a time, and elsewhere nothing, as it was.
             {
                 const char* const share = env::Text("MW2_MISS_SHARE_PCT");
+#ifdef ROTTR_TITLE
+                // Its objects may all come late; the passes that read each other
+                // (exposure, lights, colour table: not of the scene) wait.
+                constexpr int64_t kUnasked = 100;
+#else
+                constexpr int64_t kUnasked = -1;
+#endif
                 g.missShare = vk::miss_budget::Share(properties.vendorID,
-                                                     share ? int64_t(env::Number("MW2_MISS_SHARE_PCT")) : -1);
+                                                     share ? int64_t(env::Number("MW2_MISS_SHARE_PCT")) : kUnasked);
                 const char* const ui = env::Text("MW2_MISS_UI_WAIT");
                 g.missUiWaits = ui ? env::Flag("MW2_MISS_UI_WAIT") : true;
                 if (g.missShare && AsyncPipelines())
                     LOGI("renderer: a frame skips at most %u%% of its draws for pipelines still compiling, and "
-                         "stands still for the next (%s)", g.missShare, share ? "MW2_MISS_SHARE_PCT" : "a Mali");
+                         "stands still for the next (%s)", g.missShare,
+                         share ? "MW2_MISS_SHARE_PCT" : kUnasked >= 0 ? "the title's" : "a Mali");
                 // And where it is on (a Mali's first visit, parallel_pipelines.h;
                 // MW2_MISS_LOOKAHEAD=1 or 0 says otherwise, on any chip), a
                 // draw that misses its pipeline has the command stream read on

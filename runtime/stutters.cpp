@@ -187,7 +187,10 @@ void stutters::Finished(uint64_t serial, bool world)
     // fraction of the display's rate (frame_rate.h). Late by half as long
     // again or more: the blank it was due at has gone by.
     const double blankUs = BlankUs();
-    const long due = long(frame_rate::BlanksAFrame());
+    long due = long(frame_rate::BlanksAFrame());
+#ifdef ROTTR_TITLE
+    due = std::max(due, std::lround(1e6 / 30.0 / blankUs));   // it draws thirty a second
+#endif
     const int64_t lateUs = int64_t(1.5 * blankUs * double(due));
     if (gap < lateUs) { remember(); return; }
 
