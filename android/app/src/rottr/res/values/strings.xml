@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wordmark" translatable="false">RISE OF THE TOMB RAIDER</string>
+    <string name="wordmark_recompiled" translatable="false">ROTTR RECOMPILED</string>
+    <string name="disclaimer">UNOFFICIAL. NOT AFFILIATED WITH SQUARE ENIX, CRYSTAL DYNAMICS OR MICROSOFT.</string>
+</resources>

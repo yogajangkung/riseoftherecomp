@@ -170,7 +170,7 @@ class MainActivity : AppCompatActivity() {
             discVersion = when {
                 // The disc's executables as the player's title update 5 makes them (TitleUpdate.required).
                 Title.isBo3 -> "TITLE UPDATE 5"
-                Title.isMw3 || Title.isCod4 || Title.isAw || Title.isWaw || Title.isBo1 || Title.isBo2 -> "DISC VERSION"
+                Title.isMw3 || Title.isCod4 || Title.isAw || Title.isWaw || Title.isBo1 || Title.isBo2 || Title.isRottr -> "DISC VERSION"
                 isTu6() -> "TITLE UPDATE 6"
                 else -> "DISC VERSION 1.0.557"
             }
@@ -183,7 +183,7 @@ class MainActivity : AppCompatActivity() {
         if (isTu6()) tu6Button.text = getString(R.string.entry_tu0)
         // MW3 has one game version, and Modern Warfare 2's one app is the
         // disc's version alone: no other to point at.
-        if (Title.isMw3 || Title.both) tu6Button.visibility = android.view.View.GONE
+        if (Title.isMw3 || Title.isRottr || Title.both) tu6Button.visibility = android.view.View.GONE
         if (BuildConfig.UPDATE_REPO.isEmpty()) updatesButton.visibility = android.view.View.GONE
 
         directLaunchSwitch.isChecked = prefs.autoLaunch

@@ -264,6 +264,9 @@ namespace
 #if defined(BO3_TITLE)
     constexpr uint32_t kTitleId = 0x4156091D;
     constexpr const char* kTitleName = "Call of Duty: Black Ops III";
+#elif defined(ROTTR_TITLE)
+    constexpr uint32_t kTitleId = 0x53510823;
+    constexpr const char* kTitleName = "Rise of the Tomb Raider";
 #elif defined(GHOSTS_TITLE)
     constexpr uint32_t kTitleId = 0x415608FC;
     constexpr const char* kTitleName = "Call of Duty: Ghosts";
@@ -374,6 +377,9 @@ namespace
         // .xpak: Black Ops III's streamed images, beside its fastfiles.
 #if defined(BO3_TITLE)
         if (endsWith(".xpak")) return true;
+#elif defined(ROTTR_TITLE)
+        // The archives, their list and the start's arguments.
+        if (endsWith(".tiger") || endsWith(".nfo") || endsWith(".arg")) return true;
 #endif
         return endsWith(".ff") || endsWith(".pak") || endsWith(".bik") || endsWith(".bikbe") || lower == "nxeart";
     }
@@ -410,6 +416,8 @@ namespace
 #else
 #ifdef AW_TITLE
     constexpr const char* kDiscFolder = "english";
+#elif defined(ROTTR_TITLE)
+    constexpr const char* kDiscFolder = "movies";
 #else
     constexpr const char* kDiscFolder = "highmip";
 #endif
@@ -421,8 +429,10 @@ namespace
         if (lower.size() <= prefix.size() + 3 || lower.compare(0, prefix.size(), prefix) != 0) return false;
         const std::string file = lower.substr(prefix.size());
         if (file.find_first_of("/\\:") != std::string::npos || file == "." || file == "..") return false;
-#ifdef AW_TITLE
+#if defined(AW_TITLE)
         return IsGameFile(file);
+#elif defined(ROTTR_TITLE)
+        return true;
 #else
         return file.compare(file.size() - 3, 3, ".hi") == 0;
 #endif
