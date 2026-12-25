@@ -82,6 +82,29 @@ namespace
     std::mutex g_lock;
     std::condition_variable g_wake;
     Client g_clients[kMaxClients];
+
+    // A title may register more than one client (Rise of the Tomb Raider: its
+    // mix, and a second that was silent in every frame looked at). The console
+    // plays them together. Here the first in use is the one the output is fed
+    // from and the clock is kept for; the others are called once with each of
+    // its frames, and theirs is added to its next. Put into the output one
+    // after the other, every 5.3 ms of music was followed by 5.3 of silence.
+    float g_others[kFrameFloats]{};     // the mixer's thread alone
+
+    Client* FirstClient()               // under g_lock
+    {
+        for (auto& c : g_clients)
+            if (c.inUse) return &c;
+        return nullptr;
+    }
+
+    // `ran` was picked and its next time set: the others follow the first.
+    void Follow(Client* ran, Clock::time_point due)
+    {
+        if (ran != FirstClient()) { ran->next = Clock::time_point::max(); return; }
+        for (auto& c : g_clients)
+            if (c.inUse && &c != ran) c.next = due;
+    }
     bool g_workerStarted = false;
 
     diag::Stat g_callbacks, g_frames, g_dropped, g_earlyPumps;   // the audio thread's
@@ -363,7 +386,8 @@ namespace
                 // the rest of its length (a cutscene's whole sound track is
                 // one sound). Behind by a lot, the process was stopped.
                 if (pick->next + kMostCaughtUp * kFrameInterval < now) pick->next = now;
-                g_catchingUp.store(pick->next + kFrameInterval < now, std::memory_order_relaxed);
+                if (pick == FirstClient())
+                    g_catchingUp.store(pick->next + kFrameInterval < now, std::memory_order_relaxed);
                 // The device plays on its own clock, which is not this one
                 // to a part in ten thousand, and what the mixer makes beyond
                 // what the device plays stays in the sink for good: 3.3 ms
@@ -392,6 +416,7 @@ namespace
                 due = pick->next;
                 woke = now;
                 pick->next += interval;
+                Follow(pick, due);
 #else
                 Clock::time_point due = pick->next;
                 // Behind by a lot (the process was stopped): resynchronise rather
@@ -406,6 +431,7 @@ namespace
                 }
                 if (starving && due > now) g_earlyPumps++;
                 pick->next = std::max(due, now - kFrameInterval) + kFrameInterval;
+                Follow(pick, due);
 #endif
                 callback = pick->callback;
                 context = pick->context;
@@ -512,6 +538,10 @@ void apu::audio::UnregisterClient(uint32_t handle)
     Client& c = g_clients[i];
     if (!c.inUse) return;
     c = Client{};
+    // The first is another now, and it was waiting for this one.
+    if (Client* first = FirstClient(); first && first->next == Clock::time_point::max())
+        first->next = Clock::now();
+    g_wake.notify_all();
     LOGK("audio: client %u unregistered", i);
 }
 
@@ -520,6 +550,27 @@ void apu::audio::SubmitFrame(uint32_t handle, uint32_t samplesGuestAddress)
     const uint32_t i = handle & 0xFFFF;
     if ((handle & 0xFFFF0000u) != kHandleTag || i >= kMaxClients || !samplesGuestAddress) return;
     g_frames++;
+    bool first;
+    {
+        std::lock_guard<std::mutex> guard(g_lock);
+        first = &g_clients[i] == FirstClient();
+    }
+    if (!first)
+    {
+        const uint32_t* in = reinterpret_cast<const uint32_t*>(guest::Base() + samplesGuestAddress);
+        for (uint32_t s = 0; s < kSamplesPerChannel; s++)
+            for (uint32_t c = 0; c < kChannels; c++)
+            {
+                const uint32_t bits = __builtin_bswap32(in[c * kSamplesPerChannel + s]);
+                float sample; std::memcpy(&sample, &bits, 4);
+                g_others[s * kChannels + c] += sample;
+            }
+        return;
+    }
+    // Taken here, so that a frame dropped below takes theirs with it.
+    [[maybe_unused]] alignas(16) float others[kFrameFloats];
+    std::memcpy(others, g_others, sizeof others);
+    std::memset(g_others, 0, sizeof g_others);
     Dump(samplesGuestAddress);
     // The game is away and kept going: nobody hears it. The sink's stream is
     // paused (android::audio::SetPaused), so the frame would sit in its ring
@@ -557,10 +608,10 @@ void apu::audio::SubmitFrame(uint32_t handle, uint32_t samplesGuestAddress)
                 bits = __builtin_bswap32(bits);
                 std::memcpy(&out[s * kChannels + c], &bits, 4);
             }
+        for (uint32_t s = 0; s < kFrameFloats; s++) out[s] += others[s];
         // The other players' voices are no part of the title's mix: the
-        // console sent them to the headset (kernel/voice.cpp). Into the
-        // first client's frames only, or two clients would play them twice.
-        if (i == 0) kernel::voice::Mix(out, kSamplesPerChannel, kChannels);
+        // console sent them to the headset (kernel/voice.cpp).
+        kernel::voice::Mix(out, kSamplesPerChannel, kChannels);
         android::audio::Write(out, kSamplesPerChannel);
     }
     return;
@@ -581,10 +632,10 @@ void apu::audio::SubmitFrame(uint32_t handle, uint32_t samplesGuestAddress)
             bits = __builtin_bswap32(bits);
             std::memcpy(&out[s * kChannels + c], &bits, 4);
         }
+    for (uint32_t s = 0; s < kFrameFloats; s++) out[s] += others[s];
     // The other players' voices are no part of the title's mix: the console
-    // sent them to the headset (kernel/voice.cpp). Into the first client's
-    // frames only, or two clients would play them twice.
-    if (i == 0) kernel::voice::Mix(out, kSamplesPerChannel, kChannels);
+    // sent them to the headset (kernel/voice.cpp).
+    kernel::voice::Mix(out, kSamplesPerChannel, kChannels);
     if (!SDL_PutAudioStreamData(g_stream, out, int(kFrameBytes)))
     {
         static bool warned = false;
