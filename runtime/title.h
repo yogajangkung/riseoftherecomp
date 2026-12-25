@@ -4446,12 +4446,14 @@
 #define T_INDEX_OFFSET         0
 #endif
 // Whether a shader's multiply gives nought for nought times anything, infinity
-// and NaN included, as the console's does (and Xenia has it): 1 or 0, which a
-// title says in its own block; MW2_ZERO_TIMES=1 or 0 says otherwise. Rise of
+// and NaN included, as the console's does (and Xenia has it): 1 asks at every
+// multiply, 2 keeps 1/x, 1/sqrt(x), log and exp finite instead, which costs a
+// fraction of it, and asks only in programs that write memory. A title says in
+// its own block; MW2_ZERO_TIMES=2, 1 or 0 says otherwise. Rise of
 // the Tomb Raider's export of constants divides by sums that are nought, and
 // every element it wrote was NaN without it.
 #if defined(ROTTR_TITLE)
-#define T_ZERO_TIMES           1
+#define T_ZERO_TIMES           2
 #endif
 #ifndef T_ZERO_TIMES
 #define T_ZERO_TIMES           0

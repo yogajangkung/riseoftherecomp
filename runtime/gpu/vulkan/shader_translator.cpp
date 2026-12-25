@@ -35,10 +35,10 @@ namespace
         float scale = 1.0f, bias = 0.0f;
     };
 
-    // The title's T_ZERO_TIMES (title.h), or MW2_ZERO_TIMES=1|0.
-    bool ZeroTimes()
+    // The title's T_ZERO_TIMES (title.h), or MW2_ZERO_TIMES=2|1|0.
+    uint64_t ZeroTimes()
     {
-        static const bool zero = env::Text("MW2_ZERO_TIMES") ? env::Flag("MW2_ZERO_TIMES") : T_ZERO_TIMES != 0;
+        static const uint64_t zero = env::Number("MW2_ZERO_TIMES", T_ZERO_TIMES);
         return zero;
     }
 
@@ -272,7 +272,9 @@ namespace
         // A pixel program whose colour arithmetic may be done in sixteen
         // bits (shader::Translate's relaxed): what m_precise leaves out.
         bool m_relaxed;
-        bool m_zeroTimes = ZeroTimes();
+        // Every multiply asks for nought (Times), or what makes infinity is
+        // kept finite, so that nought times it is nought by itself.
+        bool m_zeroTimes = ZeroTimes() == 1, m_finite = ZeroTimes() == 2;
         // The length of set 1's image arrays (shader::Translate's images).
         uint32_t m_images;
         // Which instructions may be worked out in sixteen bits, by their
@@ -2065,6 +2067,18 @@ namespace
             return 0;
         }
 
+        if (m_finite)
+            switch (opcode)
+            {
+            case ScalarOpcode::Exp:
+            case ScalarOpcode::Log: case ScalarOpcode::Logc:
+            case ScalarOpcode::Rcp: case ScalarOpcode::Rcpc: case ScalarOpcode::Rcpf:
+            case ScalarOpcode::Rsq: case ScalarOpcode::Rsqc: case ScalarOpcode::Rsqf:
+                // Room is left for a product of two of them.
+                r = Glsl450(Glsl::NClamp, m_float, { r, m_module.ConstantF(-1e18f), m_module.ConstantF(1e18f) });
+                break;
+            default: break;
+            }
         Module::Emit(m_module.Code(), Op::Store, { m_previousScalar, r });
         m_havePreviousScalar = true;
         return BuildVector(r, r, r, r);
@@ -4170,6 +4184,14 @@ namespace
         if (m_count < 3) { m_result.error = "program is too short"; return m_result; }
         if (!DecodeControlFlow()) return m_result;
         Analyze();
+        // What a program writes to memory is read as constants by others, and
+        // has infinities from elsewhere: Rise of the Tomb Raider's snow goes
+        // green in some frames without the whole rule there.
+        if (m_finite && m_result.memoryElements)
+        {
+            m_zeroTimes = true;
+            m_finite = false;
+        }
         FindPrecise();
         m_result.readBack = m_readBack & m_result.textureMask;
         DeclareInterface();
