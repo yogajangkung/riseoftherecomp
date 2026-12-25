@@ -1420,6 +1420,11 @@ namespace
             if (auto* muted = GuestPtr<be32>(param2)) *muted = 0;
             return {};
         case 0x00058007: return ServiceInfo(param1, param2);
+#ifdef ROTTR_TITLE
+        case 0x00058020:   // XFriendsCreateEnumerator: no Live, so no friends' list. Told it
+            // had one, the pause menu took what lay on its stack for the list's size.
+            return Result(0x80004005);
+#endif
         case 0x00058023: return InviteGetAcceptedInfo(param2);
         case 0x00058035: return StorageBuildServerPath(param1);
         default: return { X_ERROR_SUCCESS, X_ERROR_SUCCESS };
@@ -1507,6 +1512,9 @@ namespace
             return message == 0x00050009 || message == 0x0005000B || message == 0x00058004 ||
                    message == 0x00058006 || (message == 0x00058007 && online::demonware::Served()) ||
                    message == 0x0005800E || message == 0x00058023 || message == 0x00058035
+#ifdef ROTTR_TITLE
+                   || message == 0x00058020
+#endif
 #if defined(BO3_TITLE)
                    || message == 0x0005000A
 #endif
