@@ -51,8 +51,14 @@ namespace vk::renderer::detail
     uint64_t WatchCopy(const gpu::RegisterFile& r, uint32_t destination)
     {
         const gpu::CopyDestPitch pitch{ r[gpu::RB_COPY_DEST_PITCH] };
-        const uint32_t bits = gpu::TextureFormatOf(gpu::CopyDestInfo{ r[gpu::RB_COPY_DEST_INFO] }.Format()).bitsPerBlock;
-        if (!T_COPIES_GIVE_WAY || !gpu::watch::Enabled() || pitch.Pitch() * pitch.Height() / 8 * bits < 65536 ||
+        const gpu::CopyDestInfo info{ r[gpu::RB_COPY_DEST_INFO] };
+        const uint32_t bytes = pitch.Pitch() * pitch.Height() / 8 * gpu::TextureFormatOf(info.Format()).bitsPerBlock;
+        // A slice of a volume has eight slices' memory from its address on. Rise of the Tomb
+        // Raider writes the table its grading starts from into its frame heap, where a graded
+        // one of some frames before had been: read from that copy, a cutscene's frame was dark.
+        static const bool slices = env::Number("MW2_VOLUMES_GIVE_WAY", 1) != 0;
+        const bool large = info.IsArray() && slices ? bytes * 8 >= gpu::watch::kPageBytes : bytes >= 65536;
+        if (!T_COPIES_GIVE_WAY || !gpu::watch::Enabled() || !large ||
             kernel::FromPhysical(OwnPage(destination)) != guest::kPhysicalBase + OwnPage(destination))
             return 0;
         return gpu::watch::Track(OwnPage(destination), gpu::watch::kPageBytes, CompletedSubmission, g.frames);
