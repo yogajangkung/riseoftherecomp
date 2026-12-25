@@ -851,6 +851,7 @@ namespace vk::renderer::detail
         PassBegin pass;
         bool passUnsure = false;
         std::array<VkImageView, 3> currentExtra{};
+        std::array<Target*, 3> openExtra{};     // the same, as targets
         // The open pass's size and sample count. Values, not the target: a
         // target that grows is replaced, and a pointer to it would dangle.
         uint32_t currentWidth = 0, currentHeight = 0, currentSamples = 1;

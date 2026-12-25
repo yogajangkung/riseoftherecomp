@@ -1430,6 +1430,20 @@ void vk::renderer::detail::DrawInSlot(const gpu::RegisterFile& r, const DrawCall
     // depth image made under another count is reused; a framebuffer cannot mix
     // them.
     if (colourTarget->samples != depthTarget->samples) { Skip("sample counts differ"); return; }
+    // A draw that writes none of the targets past the first, in an instance
+    // that has some over the same first and depth, is drawn there with them
+    // masked: Rise of the Tomb Raider marks each of its half-size lights in the
+    // stencil and then draws it into two targets, and each change was every
+    // one of the surfaces stored and loaded again.
+    static const bool extraStays = !env::Text("MW2_EXTRA_STAYS") || env::Flag("MW2_EXTRA_STAYS");
+    if (extraStays && !extraState.formats && !clearRectangles && !colourOnly &&
+        g.currentColour == colourTarget->view && g.currentDepth == depthTarget->view)
+        for (uint32_t i = 0; i < 3; i++)
+            if (g.currentExtra[i] && g.openExtra[i])
+            {
+                extraTargets[i] = g.openExtra[i];
+                extraState.formats |= uint32_t(extraTargets[i]->format) << (8 * i);
+            }
     uint32_t passWidth = std::min(colourTarget->width, depthTarget->width);
     uint32_t passHeight = std::min(colourTarget->height, depthTarget->height);
     for (Target* extra : extraTargets)
@@ -1802,8 +1816,11 @@ void vk::renderer::detail::DrawInSlot(const gpu::RegisterFile& r, const DrawCall
     {
         pipelineName.key.extra = extraState;
         pipelineName.key.colourMask |= extraMask;
-        pipelineName.noColour = false;
-        pipelineName.key.blendControl = r[gpu::RB_BLENDCONTROL0];
+        if (extraMask)
+        {
+            pipelineName.noColour = false;
+            pipelineName.key.blendControl = r[gpu::RB_BLENDCONTROL0];
+        }
     }
     const PipelineKey& key = pipelineName.key;
     // The depth and stencil tests and the culling are set per draw (below),

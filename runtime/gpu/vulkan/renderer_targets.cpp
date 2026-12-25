@@ -957,6 +957,7 @@ namespace vk::renderer::detail
             }
         }
         g.pass = PassBegin{ colourView, depthView, area, legacyPass, legacyFb };
+        g.openExtra = extra;
         for (uint32_t i = 0; i < 3; i++)
         {
             g.currentExtra[i] = g.pass.extra[i] = extra[i] ? extra[i]->view : VK_NULL_HANDLE;
