@@ -4489,6 +4489,16 @@
 #ifndef T_SCENE_BY_LIGHT
 #define T_SCENE_BY_LIGHT      0
 #endif
+// The pixel program that draws a slice of a volume from a small texture of the
+// title's and constants, whose slices are kept and drawn again only when one of
+// those changes (KeepSlice, renderer_resolve.cpp): Rise of the Tomb Raider's
+// colour table is 32 draws and 32 resolves a frame, and seldom changes. 0: none.
+#if defined(ROTTR_TITLE)
+#define T_SLICE_PROGRAM        0xB1ED1E22233E1C06ull
+#endif
+#ifndef T_SLICE_PROGRAM
+#define T_SLICE_PROGRAM        0ull
+#endif
 // Whether a draw without the alpha test uses its pixel program built without
 // the test (MW2_UNTESTED_PROGRAMS), so that what is hidden is not shaded: a
 // fifth off a frame of Rise of the Tomb Raider on an Iris Xe, and the same

@@ -1308,6 +1308,7 @@ namespace
         // So the renderer can copy the window this program reads rather than
         // all 256 of them.
         m_result.constantsRead = std::max(m_result.constantsRead, at32 + 1);
+        m_result.constantsNamed[at32 / 64] |= 1ull << (at32 % 64);
         if (m_type == shader::Type::Vertex) return VertexConstant(at32);
         return PixelConstant(m_module.ConstantU(at32));
     }

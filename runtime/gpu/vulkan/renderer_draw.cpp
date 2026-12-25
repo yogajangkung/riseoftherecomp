@@ -2623,6 +2623,8 @@ void vk::renderer::Draw(const gpu::RegisterFile& r, const DrawCall& call)
         }
     } closeRecord;
     g.draws++;
+    if constexpr (T_SLICE_PROGRAM != 0)
+        if (KeepSlice(r, call)) return;
 
     // A draw the slot's share has no room for is not dropped: what the frame
     // has recorded so far is submitted and the draw made again in the next

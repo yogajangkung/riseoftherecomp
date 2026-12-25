@@ -112,6 +112,7 @@ namespace vk::renderer::detail
         resolved.volume = VK_NULL_HANDLE;
         resolved.volumeMemory = VK_NULL_HANDLE;
         resolved.volumeDepth = 0;
+        std::fill(std::begin(resolved.volumeKeys), std::end(resolved.volumeKeys), 0);
         for (Reread& reread : resolved.reread) DestroyReread(reread);
     }
 
@@ -418,12 +419,174 @@ namespace vk::renderer::detail
         return true;
     }
 
+    // The kept slices' image, every layer, between two copies.
+    void RecordSlices(VkImageLayout from, VkImageLayout to)
+    {
+        VkImageMemoryBarrier barrier{ VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
+        barrier.srcAccessMask = from == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL ? VK_ACCESS_TRANSFER_WRITE_BIT : 0;
+        barrier.dstAccessMask = to == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL ? VK_ACCESS_TRANSFER_WRITE_BIT
+                                                                            : VK_ACCESS_TRANSFER_READ_BIT;
+        barrier.oldLayout = from;
+        barrier.newLayout = to;
+        barrier.srcQueueFamilyIndex = barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        barrier.image = g.slices.image;
+        barrier.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, VK_REMAINING_ARRAY_LAYERS };
+        Record([barrier](VkCommandBuffer command) {
+            vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr,
+                                 0, nullptr, 1, &barrier);
+        });
+    }
+
+    constexpr uint64_t kSliceSeed = 0xCBF29CE484222325ull;
+    uint64_t SliceHash(uint64_t h, const void* data, size_t bytes)
+    {
+        const uint8_t* at = static_cast<const uint8_t*>(data);
+        for (; bytes >= 4; bytes -= 4, at += 4)
+        {
+            uint32_t word;
+            std::memcpy(&word, at, 4);
+            h = (h ^ word) * 0x9E3779B97F4A7C15ull;
+            h ^= h >> 29;
+        }
+        return h;
+    }
+
+    // Everything the draw reads, or 0 for a draw whose reads are not all known here.
+    uint64_t SliceKey(const gpu::RegisterFile& r, const DrawCall& call)
+    {
+        const Shader* vertex = ShaderFor(shader::Type::Vertex, call.vertexHash, call.vertexCode, call.vertexWords);
+        const Shader* pixel = ShaderFor(shader::Type::Pixel, call.pixelHash, call.pixelCode, call.pixelWords);
+        if (!vertex || !pixel || call.indexed || call.indexCount != 3 || gpu::IndexOffset(r)) return 0;
+        const shader::Translation &v = vertex->translation, &p = pixel->translation;
+        if (v.addressedConstants || p.addressedConstants || v.textureMask || p.vertexFetchMask) return 0;
+        uint64_t h = SliceHash(kSliceSeed, &call.vertexHash, 8);
+        for (const auto& [base, named] :
+             { std::pair{ gpu::ConstantWindow{ r[gpu::SQ_VS_CONST] }.Base(), v.constantsNamed },
+               std::pair{ gpu::ConstantWindow{ r[gpu::SQ_PS_CONST] }.Base(), p.constantsNamed } })
+            for (uint32_t at = 0; at < 256; at++)
+            {
+                if (!(named[at / 64] >> (at % 64) & 1)) continue;
+                if (base + at >= 512) return 0;
+                h = SliceHash(h, &r.values[gpu::kConstantBaseAlu + (base + at) * 4], 16);
+            }
+        h = SliceHash(h, &r.values[gpu::kConstantBaseBool], 40 * 4);
+        for (const uint32_t at : { uint32_t(gpu::RB_MODECONTROL), uint32_t(gpu::RB_COLOR_MASK), uint32_t(gpu::RB_BLENDCONTROL0),
+                                   uint32_t(gpu::RB_COLORCONTROL), uint32_t(gpu::RB_DEPTHCONTROL), uint32_t(gpu::PA_CL_VTE_CNTL),
+                                   uint32_t(gpu::PA_CL_CLIP_CNTL), uint32_t(gpu::RB_SURFACE_INFO),
+                                   uint32_t(gpu::SQ_PROGRAM_CNTL) })
+            h = SliceHash(h, &r.values[at], 4);
+        h = SliceHash(h, &r.values[gpu::PA_CL_VPORT_XSCALE], 6 * 4);
+        VkRect2D scissor{};
+        ScissorOf(r, scissor);
+        h = SliceHash(h, &scissor, sizeof scissor);
+        const uint32_t exponent = uint32_t(gpu::ColorInfo{ r[gpu::RB_COLOR_INFO] }.ExpBias());
+        h = SliceHash(h, &exponent, 4);
+        for (uint32_t pair = 0; pair < 96; pair++)
+        {
+            if (!(v.vertexFetchPairs[pair / 32] & (1u << (pair % 32)))) continue;
+            const uint32_t* fetch = &r.values[gpu::kConstantBaseFetch + pair * 2];
+            const uint32_t va = (fetch[0] & 3) == 3 ? kernel::FromPhysical(fetch[0] & ~3u) : 0;
+            // Three vertices: vertexFetchTail reaches past the last, into what
+            // the title left there.
+            const uint32_t dwords = v.vertexFetchStride[pair] * 3;
+            if (!va || !dwords || dwords > 256 || (v.vertexFetchComputed[pair / 32] & (1u << (pair % 32)))) return 0;
+            h = SliceHash(h, &fetch[1], 4);
+            h = SliceHash(h, guest::Base() + va, dwords * 4);
+        }
+        for (uint32_t slot = 0; slot < 32; slot++)
+        {
+            if (!(p.textureMask & (1u << slot))) continue;
+            const uint32_t* words = &r.values[gpu::kConstantBaseFetch + slot * 6];
+            gpu::TextureFetch fetch{};
+            std::memcpy(&fetch, words, 24);
+            // The title's own k_8_8_8_8, small: a row of curves, and the table they are laid over.
+            const bool volume = fetch.Dimension() == gpu::TextureDimension::D3;
+            const uint32_t rows = fetch.Tiled() ? (fetch.Height() + 31) & ~31u : fetch.Height();
+            const uint32_t bytes = ((fetch.Width() + 31) & ~31u) * rows *
+                                   (volume ? (fetch.Depth() + 3) & ~3u : 1) * 4;
+            if (slot >= std::size(g.slices.textures) || fetch.Format() != 6 ||
+                (volume && !fetch.Tiled()) || (!volume && (fetch.Dimension() != gpu::TextureDimension::D2OrStacked || fetch.Depth() != 1)) ||
+                fetch.Pitch() > ((fetch.Width() + 31) & ~31u) || bytes > 131072 || ResolvedAt(fetch))
+                return 0;
+            State::Slices::Texture& t = g.slices.textures[slot];
+            if (t.frame != g.frames || t.at != fetch.BaseAddress() || t.bytes != bytes)
+            {
+                const uint32_t va = kernel::FromPhysical(fetch.BaseAddress());
+                if (!va) return 0;
+                t = { g.frames, SliceHash(kSliceSeed, guest::Base() + va, bytes), fetch.BaseAddress(), bytes };
+            }
+            fetch.d[1] &= 0xFFF;    // not where it is: the title has two it fills in turn
+            h = SliceHash(h, &fetch, 24);
+            h = SliceHash(h, &t.hash, 8);
+        }
+        return h ? h : 1;
+    }
+
+    bool KeepSlice(const gpu::RegisterFile& r, const DrawCall& call)
+    {
+        State::Slices& s = g.slices;
+        s.pending = 0;
+        s.skipped = false;
+        if (call.pixelHash != T_SLICE_PROGRAM) return false;
+        static const bool on = !env::Text("MW2_KEEP_SLICES") || env::Flag("MW2_KEEP_SLICES");
+        if (!on || !(s.pending = SliceKey(r, call))) return false;
+        const auto found = std::find(std::begin(s.keys), std::end(s.keys), s.pending);
+        s.skipped = s.image && found != std::end(s.keys);
+        if (s.skipped) s.layer = uint32_t(found - std::begin(s.keys));
+        (s.skipped ? s.kept : s.drawn)++;
+        return s.skipped;
+    }
+
+    void StopSlices()
+    {
+        State::Slices& s = g.slices;
+        if (s.kept || s.drawn)
+            LOGI("renderer: %llu slices of a volume drawn, %llu left out as kept", (unsigned long long)s.drawn,
+                 (unsigned long long)s.kept);
+        if (s.image) vkDestroyImage(g.device, s.image, nullptr);
+        if (s.memory) vkFreeMemory(g.device, s.memory, nullptr);
+        s = {};
+    }
+
+    // Room for the slices kept, once: another shape is not kept.
+    bool MakeSlices(VkFormat format, uint32_t width, uint32_t height)
+    {
+        State::Slices& s = g.slices;
+        if (s.image) return s.format == format && s.width == width && s.height == height;
+        VkImageCreateInfo info{ VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
+        info.imageType = VK_IMAGE_TYPE_2D;
+        info.format = format;
+        info.extent = { width, height, 1 };
+        info.mipLevels = 1;
+        info.arrayLayers = State::Slices::kLayers;
+        info.samples = VK_SAMPLE_COUNT_1_BIT;
+        info.tiling = VK_IMAGE_TILING_OPTIMAL;
+        info.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+        if (vkCreateImage(g.device, &info, nullptr, &s.image) != VK_SUCCESS) { s.image = VK_NULL_HANDLE; return false; }
+        VkMemoryRequirements needs{};
+        vkGetImageMemoryRequirements(g.device, s.image, &needs);
+        VkMemoryAllocateInfo allocate{ VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO };
+        allocate.allocationSize = needs.size;
+        allocate.memoryTypeIndex = FindMemory(needs.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        if (allocate.memoryTypeIndex == UINT32_MAX || vkAllocateMemory(g.device, &allocate, nullptr, &s.memory) != VK_SUCCESS ||
+            vkBindImageMemory(g.device, s.image, s.memory, 0) != VK_SUCCESS)
+        {
+            StopSlices();
+            return false;
+        }
+        s.format = format;
+        s.width = width;
+        s.height = height;
+        RecordSlices(VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+        return true;
+    }
+
     // A volume the title fills a slice a resolve (volume_chunks.h), of the
     // size a fetch has shown one to have, wherever that one was. `slice` is
     // the info's, 0 to 7; `from` has just been written and is readable by
     // shaders, and is left so.
     void WriteVolumeSlice(Resolved& from, uint32_t destination, uint32_t slice, uint32_t pitch,
-                          uint32_t texelBytes)
+                          uint32_t texelBytes, uint64_t key = 0, bool kept = false)
     {
         static volume_chunks::Chain chain;
         VolumeShape shape;
@@ -439,8 +602,15 @@ namespace vk::renderer::detail
         if (!into.image || into.writtenFrame != from.writtenFrame || into.format != from.format) return;
         const bool fresh = !into.volume;
         if (!MakeResolveVolume(into, shape)) return;
-        const VkImage source = from.image, volume = into.volume;
-        RecordBarrier(source, VK_IMAGE_ASPECT_COLOR_BIT,
+        if (key && into.volumeKeys[z % 32] == key) return;
+        into.volumeKeys[z % 32] = key;
+        if (kept)
+        {
+            if (!g.recording && !BeginFrame()) { into.volumeKeys[z % 32] = 0; return; }
+            EndPass();
+        }
+        const VkImage source = kept ? g.slices.image : from.image, volume = into.volume;
+        if (!kept) RecordBarrier(source, VK_IMAGE_ASPECT_COLOR_BIT,
                       VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                       VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_READ_BIT,
                       ReadStages(), VK_PIPELINE_STAGE_TRANSFER_BIT);
@@ -450,8 +620,8 @@ namespace vk::renderer::detail
                       VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                       0, VK_ACCESS_TRANSFER_WRITE_BIT, ReadStages(), VK_PIPELINE_STAGE_TRANSFER_BIT);
         VkImageCopy copy{};
-        copy.srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
-        copy.dstSubresource = copy.srcSubresource;
+        copy.dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
+        copy.srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, kept ? g.slices.layer : 0, 1 };
         copy.dstOffset = { 0, 0, int32_t(z) };
         copy.extent = { std::min(from.width, shape.width) * into.scale,
                         std::min(from.height, shape.height) * into.scale, 1 };
@@ -463,6 +633,24 @@ namespace vk::renderer::detail
                       VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                       VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
                       VK_PIPELINE_STAGE_TRANSFER_BIT, ReadStages());
+        if (kept) return;
+        if (key && MakeSlices(from.format, from.width, from.height))
+        {
+            State::Slices& s = g.slices;
+            const uint32_t layer = s.next;
+            s.next = (s.next + 1) % State::Slices::kLayers;
+            s.keys[layer] = key;
+            VkImageCopy keep{};
+            keep.srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
+            keep.dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, layer, 1 };
+            keep.extent = { from.width, from.height, 1 };
+            RecordSlices(VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+            Record([source, image = s.image, keep](VkCommandBuffer command) {
+                vkCmdCopyImage(command, source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, image,
+                               VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &keep);
+            });
+            RecordSlices(VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+        }
         RecordBarrier(source, VK_IMAGE_ASPECT_COLOR_BIT,
                       VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                       VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_SHADER_READ_BIT,
@@ -486,6 +674,7 @@ namespace vk::renderer::detail
             return;
         }
         if (!MakeResolveVolume(into, shape->second)) return;
+        std::fill(std::begin(into.volumeKeys), std::end(into.volumeKeys), 0);
         RecordBarrier(into.image, VK_IMAGE_ASPECT_COLOR_BIT,
                       VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                       VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_READ_BIT,
@@ -934,6 +1123,35 @@ void vk::renderer::Resolve(const gpu::RegisterFile& r)
         return;
     }
 
+    const uint64_t slice = std::exchange(g.slices.pending, 0);
+    if (std::exchange(g.slices.skipped, false))
+    {
+        // Its draw was left out (KeepSlice): the slice comes from where it is
+        // kept, and only into a volume that does not have it.
+        const gpu::CopyDestInfo info{ r[gpu::RB_COPY_DEST_INFO] };
+        const State::Slices& s = g.slices;
+        Resolved& into = ResolveCopyFor(destination, false, &r);
+        const VkImage before = into.image;
+        if (!info.IsArray() ||
+            !MakeResolveImage(into, s.width, s.height, 1, s.format, false, into.writtenFrame != g.frames))
+            return;
+        if (into.image != before)
+        {
+            if (!g.recording && !BeginFrame()) return;
+            EndPass();
+            RecordBarrier(into.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
+                          VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0, VK_ACCESS_SHADER_READ_BIT,
+                          VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, ReadStages());
+        }
+        into.writtenFrame = g.frames;
+        into.exponent = info.ExpBias() + colour.ExpBias() - colour.OutputExponent();
+        into.guestFormat = info.Format();
+        for (Reread& reread : into.reread) reread.current = false;
+        WriteVolumeSlice(into, destination, info.Slice(), gpu::CopyDestPitch{ r[gpu::RB_COPY_DEST_PITCH] }.Pitch(),
+                         std::max(1u, gpu::TextureFormatOf(info.Format()).bitsPerBlock / 8), slice, true);
+        return;
+    }
+
     // The registers name the surface, and the last pass recorded is not always
     // it: the world's is resolved after a later pass has bound its own.
     TargetKey sourceKey{ colour.BaseTile(), surface.Pitch(),
@@ -1131,7 +1349,7 @@ void vk::renderer::Resolve(const gpu::RegisterFile& r)
     {
         const gpu::CopyDestInfo destInfo{ r[gpu::RB_COPY_DEST_INFO] };
         const uint32_t texelBytes = std::max(1u, gpu::TextureFormatOf(destInfo.Format()).bitsPerBlock / 8);
-        if (destInfo.IsArray()) WriteVolumeSlice(into, destination, destInfo.Slice(), destPitch.Pitch(), texelBytes);
+        if (destInfo.IsArray()) WriteVolumeSlice(into, destination, destInfo.Slice(), destPitch.Pitch(), texelBytes, slice);
         else FillResolveVolume(into, destination, destPitch.Pitch(), uint32_t(std::countr_zero(texelBytes)));
     }
     if constexpr (T_RESOLVES_REREAD)

@@ -91,6 +91,7 @@ namespace shader
         // them through a0 or aL, where the index is a run-time value and the
         // whole window has to go across.
         uint32_t constantsRead = 0;
+        uint64_t constantsNamed[4]{};       // and which, a bit each, but those through a0 or aL
         bool addressedConstants = false;
         uint32_t colourMask = 0;            // colour targets a pixel shader writes
         // A pixel shader that exports its depth (the x of export 61): its module

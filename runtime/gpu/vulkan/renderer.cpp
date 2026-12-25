@@ -890,6 +890,7 @@ void vk::renderer::Shutdown()
     g.fetchedVolume.clear();
     g.fetchedReread.clear();
     StopReread();
+    StopSlices();
     g.resolveEpoch++;
     g.resolveDestinations++;
     if (g.readBack) vkDestroyBuffer(g.device, g.readBack, nullptr);

@@ -337,6 +337,7 @@ namespace vk::renderer::detail
         VkDeviceMemory volumeMemory = VK_NULL_HANDLE;
         VkImageView volumeView = VK_NULL_HANDLE;
         uint32_t volumeDepth = 0;
+        uint64_t volumeKeys[32]{};  // KeepSlice's key of what each slice holds, 0 for none
         // The guest's format of the last colour resolve, and the copy read as
         // k_8_8_8_8 where that is k_8 and as k_8 where it is k_8_8_8_8; the
         // third is a 2_10_10_10_FLOAT surface's bits, resolved as 2_10_10_10.
@@ -930,6 +931,21 @@ namespace vk::renderer::detail
         // The resolve destinations a draw has fetched as a tiled volume, with
         // the volume's size: the next resolve there fills one as well.
         std::unordered_map<uint32_t, VolumeShape> fetchedVolume;
+        // The last slices T_SLICE_PROGRAM drew, a layer each, by the key of
+        // what they were drawn from. `pending` is the key of the slice its
+        // surface holds, or would had the draw not been left out (`skipped`).
+        struct Slices
+        {
+            static constexpr uint32_t kLayers = 64;
+            VkImage image = VK_NULL_HANDLE;
+            VkDeviceMemory memory = VK_NULL_HANDLE;
+            VkFormat format = VK_FORMAT_UNDEFINED;
+            uint32_t width = 0, height = 0, next = 0, layer = 0;
+            uint64_t keys[kLayers]{}, pending = 0, drawn = 0, kept = 0;
+            // What the textures it reads held this frame.
+            struct Texture { uint64_t frame = UINT64_MAX, hash = 0; uint32_t at = 0, bytes = 0; } textures[4];
+            bool skipped = false;
+        } slices;
         // The resolve destinations fetched as the other texel size (Reread),
         // with bit 0 for those fetched as k_8, and the size they were.
         std::unordered_map<uint32_t, VkExtent2D> fetchedReread;
@@ -1775,6 +1791,9 @@ namespace vk::renderer::detail
     FrameReadBacks PlanReadBacks();
     ResolveRing* ResolvedAt(const gpu::TextureFetch& fetch);
     void DestroyResolveVolume(Resolved& resolved);
+    // Whether this draw's slice is kept, and the draw is to be left out.
+    bool KeepSlice(const gpu::RegisterFile& r, const DrawCall& call);
+    void StopSlices();
     bool DumpingResolves();
     void DumpResolve(const Resolved& into, uint32_t destination, const TargetKey& from);
     // renderer_reread.cpp
