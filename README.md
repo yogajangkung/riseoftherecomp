@@ -1,7 +1,7 @@
 # Rise of the Recomp
 
 An unofficial Android port of the Xbox 360 version of *Rise of the Tomb Raider*,
-built on your own phone from your own disc.
+built on your own phone from your own disc. This project was heavily relied on Claude Code.
 
 This is not an emulator. The game's PowerPC code is translated to C++, compiled
 to native ARM64 code on your phone, and run with a runtime that stands in for the
