@@ -26,11 +26,13 @@ namespace vk::renderer::detail
     {
         constexpr uint32_t kMarks = 4096;   // a slot's, a submission at most
         constexpr uint16_t kBetween = 0;
+        constexpr uint32_t kCounts = 4;     // vertices read, triangles read, vertex shader runs, triangles kept
 
         struct Label
         {
             std::string name;
             uint64_t ticks = 0, instances = 0, draws = 0;
+            uint64_t counts[kCounts]{};   // MW2_TIME_PASSES_GEOMETRY
         };
 
         struct Times
@@ -38,6 +40,10 @@ namespace vk::renderer::detail
             bool on = false;
             std::chrono::steady_clock::time_point from;
             VkQueryPool pool = VK_NULL_HANDLE;
+            // MW2_TIME_PASSES_GEOMETRY: what each instance's vertex work was.
+            VkQueryPool geometry = VK_NULL_HANDLE;
+            std::vector<uint16_t> counted[kFrameSlots];
+            bool geometryOpen = false;
             double nanosecondsPerTick = 1.0;
             uint64_t mask = ~0ull;
             // What each mark of a slot's submission closes, and the draws
@@ -116,6 +122,16 @@ namespace vk::renderer::detail
                     t.submissions++;
                 }
             }
+            std::vector<uint16_t>& counted = t.counted[slot];
+            if (!counted.empty() && t.counting)
+            {
+                std::vector<uint64_t> counts(counted.size() * kCounts);
+                if (vkGetQueryPoolResults(g.device, t.geometry, slot * kMarks, uint32_t(counted.size()),
+                                          counts.size() * sizeof(uint64_t), counts.data(), kCounts * sizeof(uint64_t),
+                                          VK_QUERY_RESULT_64_BIT) == VK_SUCCESS)
+                    for (size_t i = 0; i < counts.size(); i++) t.table[counted[i / kCounts]].counts[i % kCounts] += counts[i];
+            }
+            counted.clear();
             labels.clear();
             draws.clear();
         }
@@ -140,6 +156,17 @@ namespace vk::renderer::detail
         queries.queryType = VK_QUERY_TYPE_TIMESTAMP;
         queries.queryCount = kFrameSlots * kMarks;
         if (vkCreateQueryPool(g.device, &queries, nullptr, &t.pool) != VK_SUCCESS) return;
+        VkPhysicalDeviceFeatures features{};
+        vkGetPhysicalDeviceFeatures(g.physical, &features);
+        if (diag::Flag("MW2_TIME_PASSES_GEOMETRY") && features.pipelineStatisticsQuery)
+        {
+            queries.queryType = VK_QUERY_TYPE_PIPELINE_STATISTICS;
+            queries.pipelineStatistics = VK_QUERY_PIPELINE_STATISTIC_INPUT_ASSEMBLY_VERTICES_BIT |
+                                         VK_QUERY_PIPELINE_STATISTIC_INPUT_ASSEMBLY_PRIMITIVES_BIT |
+                                         VK_QUERY_PIPELINE_STATISTIC_VERTEX_SHADER_INVOCATIONS_BIT |
+                                         VK_QUERY_PIPELINE_STATISTIC_CLIPPING_PRIMITIVES_BIT;
+            if (vkCreateQueryPool(g.device, &queries, nullptr, &t.geometry) != VK_SUCCESS) t.geometry = VK_NULL_HANDLE;
+        }
         t.table.push_back(Label{ "between passes: copies, resolves, clears, uploads" });
         t.from = std::chrono::steady_clock::now() + std::chrono::seconds(seconds);
         t.each = diag::Flag("MW2_TIME_PASSES_EACH");
@@ -161,7 +188,11 @@ namespace vk::renderer::detail
         t.open = kBetween;
         t.openedThisFrame.clear();
         const VkQueryPool pool = t.pool;
-        Record([=](VkCommandBuffer command) { vkCmdResetQueryPool(command, pool, slot * kMarks, kMarks); });
+        const VkQueryPool geometry = t.geometry;
+        Record([=](VkCommandBuffer command) {
+            vkCmdResetQueryPool(command, pool, slot * kMarks, kMarks);
+            if (geometry) vkCmdResetQueryPool(command, geometry, slot * kMarks, kMarks);
+        });
         Mark(kBetween);
     }
 
@@ -187,11 +218,27 @@ namespace vk::renderer::detail
             std::snprintf(name + std::strlen(name), sizeof name - std::strlen(name), ", its pass %u of the frame", place);
             t.open = LabelFor(name);
         }
+        std::vector<uint16_t>& counted = t.counted[t.slot];
+        if (t.geometry && !t.geometryOpen && counted.size() < kMarks)
+        {
+            const VkQueryPool pool = t.geometry;
+            const uint32_t query = t.slot * kMarks + uint32_t(counted.size());
+            counted.push_back(t.open);
+            t.geometryOpen = true;
+            Record([=](VkCommandBuffer command) { vkCmdBeginQuery(command, pool, query, 0); });
+        }
     }
 
     void PassTimesClose()
     {
         if (!t.on || t.open == kBetween) return;
+        if (t.geometryOpen)
+        {
+            const VkQueryPool pool = t.geometry;
+            const uint32_t query = t.slot * kMarks + uint32_t(t.counted[t.slot].size()) - 1;
+            t.geometryOpen = false;
+            Record([=](VkCommandBuffer command) { vkCmdEndQuery(command, pool, query); });
+        }
         Mark(t.open);
         t.open = kBetween;
     }
@@ -274,6 +321,11 @@ namespace vk::renderer::detail
             LOGI("renderer:   %6.2f ms a frame %5.1f%%  %6.1f passes %7.1f draws  %s", ms(label->ticks) / double(frames),
                  100.0 * double(label->ticks) / double(std::max<uint64_t>(all, 1)),
                  double(label->instances) / double(frames), double(label->draws) / double(frames), label->name.c_str());
+        for (const Label* label : order)
+            if (label->counts[0])
+                LOGI("renderer:   geometry a frame: %8.0f indices %8.0f triangles %8.0f vertex runs %8.0f triangles kept  %s",
+                     double(label->counts[0]) / double(frames), double(label->counts[1]) / double(frames),
+                     double(label->counts[2]) / double(frames), double(label->counts[3]) / double(frames), label->name.c_str());
         for (const auto& [why, count] : t.whys)
             LOGI("renderer:   %6.1f a frame: %s", double(count) / double(frames), why);
         for (const auto& [key, s] : t.drawStats)
@@ -286,6 +338,8 @@ namespace vk::renderer::detail
                  double(s.passesAttached) / double(frames), double(s.passesDepthNeverUsed) / double(frames));
         vkDestroyQueryPool(g.device, t.pool, nullptr);
         t.pool = VK_NULL_HANDLE;
+        if (t.geometry) vkDestroyQueryPool(g.device, t.geometry, nullptr);
+        t.geometry = VK_NULL_HANDLE;
         t.on = false;
     }
 }

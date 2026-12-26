@@ -438,6 +438,7 @@ bool vk::pipeline::CreateDevice(void* physicalDevice, uint32_t family, uint32_t 
     // The title's occlusion queries are a sample count it compares against a
     // threshold, and without this a query is only allowed to answer "some".
     enabled.occlusionQueryPrecise = supported.occlusionQueryPrecise;
+    if constexpr (diag::kOn) enabled.pipelineStatisticsQuery = supported.pipelineStatisticsQuery;
     g.preciseQueries = supported.occlusionQueryPrecise;
     if (!g.preciseQueries) NoteFallback("occlusion queries answer some or none");
     // The title asks for anisotropic filtering on nearly every world texture
