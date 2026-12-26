@@ -626,7 +626,7 @@ android {
             dimension = "title"
             applicationId = rottrApplicationId
             names("RotTR", "Rise of the Tomb Raider")
-            buildConfigField("String", "UPDATE_REPO", "\"\"")
+            buildConfigField("String", "UPDATE_REPO", "\"yogajangkung/riseoftherecomp\"")
             if (gameSplit) buildConfigField("String", "GAME_PACKAGE", "\"$rottrApplicationId.game\"")
             manifestPlaceholders["gamePackage"] = "$rottrApplicationId.game"
             buildConfigField("String", "LIBRARY_SP", "\"rottr\"")

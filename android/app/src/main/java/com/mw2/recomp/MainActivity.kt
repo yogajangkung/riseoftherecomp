@@ -1503,6 +1503,7 @@ class MainActivity : AppCompatActivity() {
                     // The asset's name says which app it is: the one app of
                     // each game is <game>-recomp-<tag>.apk.
                     val wantTitle = when {
+                        Title.isRottr -> "riseoftherecomp"
                         Title.isMw3 -> "mw3"
                         Title.isBo3 -> "bo3-recomp"
                         Title.isCod4 -> "cod4-recomp"

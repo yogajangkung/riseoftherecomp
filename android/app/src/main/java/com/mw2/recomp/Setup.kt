@@ -163,7 +163,7 @@ object Setup {
     }?.let { context.getString(it) }
 
     /** The README's quick start in this game's repository, for what the app cannot do itself. */
-    fun guide(): String = "https://github.com/${BuildConfig.UPDATE_REPO.ifEmpty { "yassinsolim/mw3-recomp" }}#quick-start"
+    fun guide(): String = "https://github.com/${BuildConfig.UPDATE_REPO.ifEmpty { "yassinsolim/mw3-recomp" }}" + if (Title.isRottr) "#install-and-play" else "#quick-start"
 
     /** How far a build is, of a hundred: one bar for the download, the preparing, the compiling and the linking. */
     fun percent(progress: GameBuild.Progress): Int {
