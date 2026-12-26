@@ -84,6 +84,14 @@ def vector128(name):
     return decode
 
 
+def vector128_record(name):
+    """A VMX128 compare that also sets cr6."""
+    def decode(address, x):
+        (function, registers), _ = vector128(name)(address, x)
+        return (function, registers + ["cr6"]), None
+    return decode
+
+
 def vector128_unary(name):
     """vD,vB of a VMX128 instruction with one operand."""
     def decode(address, x):
@@ -265,7 +273,13 @@ for start, size in title.code(img):
         x = word(address)
         if (x & 0xFC0007F0) == 0x180007F0 and ((x >> 16) & 0x1F) >> 2 > 2:
             found.append((address, "vupkd3d128"))
+        # vcmpbfp128, another trap the recompiler does not report (docs/ondevice-build.md: its patch is every title's).
+        if title.NAME == "rottr" and (x & 0xFC000390) == 0x18000180:
+            if not x & 0x40:
+                raise SystemExit(f"{address:08X}: vcmpbfp128 that does not record, for which the runtime has no function")
+            found.append((address, "vcmpbfp128."))
 DECODERS["vupkd3d128"] = vupkd3d
+DECODERS["vcmpbfp128."] = vector128_record("PpcVcmpbfpRc")
 # The recording forms the recompiler writes no comparison for, which it
 # reports in other words ("rldicl. at 82801408 has RC bit enabled but no
 # comparison was generated"): a hook after each sets cr0 from the result,
@@ -275,6 +289,8 @@ recorded = [(int(a, 16), m) for m, a in
             re.findall(r"^(\S+) at ([0-9A-Fa-f]+) has RC bit enabled but no comparison was generated", open(sys.argv[1]).read(), re.M)]
 counts, hooks = {}, []
 for address, mnemonic in sorted(recorded):
+    if mnemonic == "vcmpbfp128." and title.NAME == "rottr":
+        continue    # replaced whole, cr6 included, by the hook below
     if mnemonic == "vcmpgtuh." and title.NAME in GENERAL:
         # The comparison is written and its cr6 is not: the result is in vD.
         counts[mnemonic] = counts.get(mnemonic, 0) + 1
@@ -309,7 +325,7 @@ header = HEADER % summary
 if any(mnemonic == "vcmpgtuh." for _, mnemonic in recorded):
     header += ("# vcmpgtuh. is not stepped over: the recompiler writes its comparison, and\n"
                "# the hook after it sets cr6.\n")
-elif recorded:
+elif any(mnemonic in RECORDING for _, mnemonic in recorded):
     header += ("# The forms that record (the names with a dot) are not stepped over: the\n"
                "# recompiler writes their operation, and the hook after it sets cr0.\n")
 with open(title.TOML, "w", newline="\n") as out:

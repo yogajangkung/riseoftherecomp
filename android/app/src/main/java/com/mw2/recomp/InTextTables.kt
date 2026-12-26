@@ -132,6 +132,7 @@ internal object InTextTables {
         val text = tables.readText(Charsets.ISO_8859_1)
         val known = Regex("^    0x([0-9A-F]+),\r?$", RegexOption.MULTILINE).findAll(text).map { it.groupValues[1].toLong(16) }.toHashSet()
         val bases = Regex("^base = 0x([0-9A-F]+)\r?$", RegexOption.MULTILINE).findAll(text).map { it.groupValues[1].toLong(16) }.toHashSet()
+        val analysed = bases.toSet()
         val added = StringBuilder()
         var count = 0
         fun entry(base: Long, register: Long, labels: List<Long>) {
@@ -151,7 +152,11 @@ internal object InTextTables {
                         labels.add(label)
                         at += 4
                     }
-                    if (labels.size >= 2 && !known.containsAll(labels)) {
+                    // Rise of the Tomb Raider has dispatches that share a set of cases: there the
+                    // labels being known says nothing unless this one has a table.
+                    val listed = known.containsAll(labels) &&
+                        (!Title.isRottr || (bctr - 0x40 until bctr step 4).any { it in analysed })
+                    if (labels.size >= 2 && !listed) {
                         var base = bctr - 12
                         var index = word(base)
                         val load = word(bctr - 8)
@@ -164,8 +169,10 @@ internal object InTextTables {
                         if ((index and 0xFC1FFFFFL) != 0x5400103AL || (load and 0xFFE007FFL) != 0x7C00002EL || move != 0x7C0903A6L) {
                             throw IOException("an unknown dispatch before the table at %08X".format(bctr + 4))
                         }
-                        // The cases follow the table.
-                        if (labels.min() < at) throw IOException("the table at %08X runs into its own cases".format(bctr + 4))
+                        // The cases follow the table. In Rise of the Tomb Raider a case before the
+                        // dispatch is a loop's; one inside the words just read is still wrong.
+                        val inside = if (Title.isRottr) labels.any { it > bctr && it < at } else labels.min() < at
+                        if (inside) throw IOException("the table at %08X runs into its own cases".format(bctr + 4))
                         entry(base, (index shr 21) and 31, labels)
                     }
                 }

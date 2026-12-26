@@ -127,14 +127,56 @@ functions = [
 
 # Instructions the pinned recompiler has no case for (it knows the forms the
 # earlier titles use and no others):
-# bdnzt (2), lvehx (4), vaddsws (2), vcmpgtsb (6), vmaxuh (12), vminsw (296),
-# vminuh (12), vnor128 (311), vpkuhus128 (2), vpkuwus128 (4), vsububm (6),
-# vsubuwm (72), vupkd3d128 (132).
+# bdnzt (2), lvehx (4), vaddsws (2), vcmpbfp128. (462), vcmpgtsb (6), vmaxuh
+# (12), vminsw (296), vminuh (12), vnor128 (311), vpkuhus128 (2), vpkuwus128
+# (4), vsububm (6), vsubuwm (72), vupkd3d128 (132).
 # Each is replaced by a function of the runtime
 # (runtime/recomp/ppc_extra_instructions.cpp) and stepped over, which leaves
 # the recompiler, and with it the other titles' game-library statements, as it
 # is. The recompiler still reports each as unrecognised; nothing is emitted for
 # it. Written by tools/extra_instructions.py from that report.
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x821729D0
+registers = ["v57", "v58", "v60", "cr6"]
+jump_address = 0x821729D4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82172B94
+registers = ["v48", "v49", "v53", "cr6"]
+jump_address = 0x82172B98
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82179004
+registers = ["v60", "v61", "v63", "cr6"]
+jump_address = 0x82179008
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x821790D0
+registers = ["v59", "v60", "v61", "cr6"]
+jump_address = 0x821790D4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82179114
+registers = ["v56", "v57", "v58", "cr6"]
+jump_address = 0x82179118
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x821791E0
+registers = ["v54", "v125", "v55", "cr6"]
+jump_address = 0x821791E4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82179288
+registers = ["v47", "v125", "v48", "cr6"]
+jump_address = 0x8217928C
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -147,6 +189,12 @@ name = "PpcVnor_abb"
 address = 0x8217EB3C
 registers = ["v40", "v45"]
 jump_address = 0x8217EB40
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82182BC8
+registers = ["v52", "v53", "v54", "cr6"]
+jump_address = 0x82182BCC
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -179,6 +227,66 @@ registers = ["v43", "v46"]
 jump_address = 0x82194944
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8219ED60
+registers = ["v60", "v127", "v63", "cr6"]
+jump_address = 0x8219ED64
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8219ED78
+registers = ["v57", "v58", "v63", "cr6"]
+jump_address = 0x8219ED7C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8219EF74
+registers = ["v55", "v56", "v63", "cr6"]
+jump_address = 0x8219EF78
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8219EFC8
+registers = ["v51", "v61", "v63", "cr6"]
+jump_address = 0x8219EFCC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8219F018
+registers = ["v47", "v127", "v63", "cr6"]
+jump_address = 0x8219F01C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8219F06C
+registers = ["v42", "v43", "v63", "cr6"]
+jump_address = 0x8219F070
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8219F130
+registers = ["v33", "v34", "v63", "cr6"]
+jump_address = 0x8219F134
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8219F13C
+registers = ["v32", "v34", "v63", "cr6"]
+jump_address = 0x8219F140
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8219F160
+registers = ["v49", "v50", "v63", "cr6"]
+jump_address = 0x8219F164
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8219F17C
+registers = ["v39", "v61", "v63", "cr6"]
+jump_address = 0x8219F180
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x8219F328
 registers = ["v54", "v57"]
@@ -189,6 +297,12 @@ name = "PpcVnor_abb"
 address = 0x8219F410
 registers = ["v38", "v41"]
 jump_address = 0x8219F414
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8219F478
+registers = ["v33", "v34", "v35", "cr6"]
+jump_address = 0x8219F47C
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -203,10 +317,28 @@ registers = ["v53", "v57"]
 jump_address = 0x8219F560
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8219F678
+registers = ["v47", "v48", "v49", "cr6"]
+jump_address = 0x8219F67C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8219F710
+registers = ["v38", "v40", "v39", "cr6"]
+jump_address = 0x8219F714
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x8219F8E0
 registers = ["v55", "v58"]
 jump_address = 0x8219F8E4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8219F944
+registers = ["v49", "v51", "v50", "cr6"]
+jump_address = 0x8219F948
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -251,10 +383,58 @@ registers = ["v39", "v44"]
 jump_address = 0x821B171C
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x821B1ED4
+registers = ["v60", "v62", "v61", "cr6"]
+jump_address = 0x821B1ED8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x821B2568
+registers = ["v59", "v61", "v60", "cr6"]
+jump_address = 0x821B256C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x821B5F40
+registers = ["v60", "v61", "v62", "cr6"]
+jump_address = 0x821B5F44
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x821B602C
+registers = ["v41", "v43", "v42", "cr6"]
+jump_address = 0x821B6030
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x821BECD4
+registers = ["v60", "v62", "v61", "cr6"]
+jump_address = 0x821BECD8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x821BEDB0
+registers = ["v48", "v49", "v50", "cr6"]
+jump_address = 0x821BEDB4
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x821D17CC
 registers = ["v51", "v54"]
 jump_address = 0x821D17D0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x821D18FC
+registers = ["v41", "v43", "v42", "cr6"]
+jump_address = 0x821D1900
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x821D1A84
+registers = ["v62", "v32", "v33", "cr6"]
+jump_address = 0x821D1A88
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -267,6 +447,12 @@ name = "PpcVnor_abb"
 address = 0x821D6918
 registers = ["v54", "v57"]
 jump_address = 0x821D691C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x821DB0C0
+registers = ["v60", "v62", "v61", "cr6"]
+jump_address = 0x821DB0C4
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -287,10 +473,124 @@ registers = ["v39", "v42"]
 jump_address = 0x821DCB48
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x821DD310
+registers = ["v57", "v58", "v60", "cr6"]
+jump_address = 0x821DD314
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x821DD344
+registers = ["v53", "v54", "v55", "cr6"]
+jump_address = 0x821DD348
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x821E2810
+registers = ["v59", "v61", "v60", "cr6"]
+jump_address = 0x821E2814
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x821EAB5C
+registers = ["v58", "v59", "v62", "cr6"]
+jump_address = 0x821EAB60
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x821EAB94
+registers = ["v55", "v56", "v62", "cr6"]
+jump_address = 0x821EAB98
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x821EABB4
+registers = ["v52", "v53", "v62", "cr6"]
+jump_address = 0x821EABB8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x821EC79C
+registers = ["v58", "v59", "v60", "cr6"]
+jump_address = 0x821EC7A0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x821ED354
+registers = ["v52", "v54", "v53", "cr6"]
+jump_address = 0x821ED358
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x821F01F4
+registers = ["v60", "v61", "v127", "cr6"]
+jump_address = 0x821F01F8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x821F0234
+registers = ["v57", "v58", "v127", "cr6"]
+jump_address = 0x821F0238
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x821F0254
+registers = ["v55", "v56", "v127", "cr6"]
+jump_address = 0x821F0258
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x821F0274
+registers = ["v53", "v54", "v127", "cr6"]
+jump_address = 0x821F0278
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x821F3534
+registers = ["v59", "v61", "v60", "cr6"]
+jump_address = 0x821F3538
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x821F3548
+registers = ["v56", "v57", "v60", "cr6"]
+jump_address = 0x821F354C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x821F6A80
+registers = ["v58", "v59", "v61", "cr6"]
+jump_address = 0x821F6A84
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x821F86E8
+registers = ["v59", "v61", "v60", "cr6"]
+jump_address = 0x821F86EC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x821F8728
+registers = ["v57", "v58", "v63", "cr6"]
+jump_address = 0x821F872C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x821F94C0
+registers = ["v62", "v125", "v63", "cr6"]
+jump_address = 0x821F94C4
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x821FA328
 registers = ["v37", "v40"]
 jump_address = 0x821FA32C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x821FD634
+registers = ["v53", "v55", "v54", "cr6"]
+jump_address = 0x821FD638
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -317,6 +617,18 @@ registers = ["v36", "v39"]
 jump_address = 0x821FE898
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82205CE8
+registers = ["v61", "v62", "v63", "cr6"]
+jump_address = 0x82205CEC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82205D84
+registers = ["v53", "v54", "v55", "cr6"]
+jump_address = 0x82205D88
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x82206284
 registers = ["v50", "v53"]
@@ -327,6 +639,12 @@ name = "PpcVnor_abb"
 address = 0x8220865C
 registers = ["v53", "v61"]
 jump_address = 0x82208660
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8220969C
+registers = ["v59", "v61", "v60", "cr6"]
+jump_address = 0x822096A0
 
 [[midasm_hook]]
 name = "PpcVupkd3dHalf4"
@@ -419,10 +737,52 @@ registers = ["v34", "v37"]
 jump_address = 0x8220F0B4
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82214D04
+registers = ["v52", "v54", "v53", "cr6"]
+jump_address = 0x82214D08
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x82221EA4
 registers = ["v47", "v50"]
 jump_address = 0x82221EA8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82228E88
+registers = ["v60", "v62", "v61", "cr6"]
+jump_address = 0x82228E8C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8222E16C
+registers = ["v41", "v42", "v44", "cr6"]
+jump_address = 0x8222E170
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82239190
+registers = ["v60", "v62", "v61", "cr6"]
+jump_address = 0x82239194
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82239254
+registers = ["v51", "v52", "v53", "cr6"]
+jump_address = 0x82239258
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822394F8
+registers = ["v41", "v42", "v45", "cr6"]
+jump_address = 0x822394FC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82239874
+registers = ["v60", "v61", "v62", "cr6"]
+jump_address = 0x82239878
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -431,10 +791,64 @@ registers = ["v40", "v43"]
 jump_address = 0x8223DE00
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8223E0AC
+registers = ["v34", "v36", "v35", "cr6"]
+jump_address = 0x8223E0B0
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x8224DF90
 registers = ["v50", "v53"]
 jump_address = 0x8224DF94
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822511C0
+registers = ["v60", "v61", "v62", "cr6"]
+jump_address = 0x822511C4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8225300C
+registers = ["v60", "v61", "v62", "cr6"]
+jump_address = 0x82253010
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82253010
+registers = ["v59", "v61", "v62", "cr6"]
+jump_address = 0x82253014
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82254DC0
+registers = ["v59", "v60", "v61", "cr6"]
+jump_address = 0x82254DC4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82254ED8
+registers = ["v54", "v55", "v56", "cr6"]
+jump_address = 0x82254EDC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82255124
+registers = ["v46", "v48", "v47", "cr6"]
+jump_address = 0x82255128
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82257BDC
+registers = ["v60", "v61", "v62", "cr6"]
+jump_address = 0x82257BE0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82258228
+registers = ["v53", "v55", "v54", "cr6"]
+jump_address = 0x8225822C
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -461,16 +875,136 @@ registers = ["v46", "v49"]
 jump_address = 0x82258470
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8225AB34
+registers = ["v35", "v36", "v45", "cr6"]
+jump_address = 0x8225AB38
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8225AC20
+registers = ["v59", "v61", "v60", "cr6"]
+jump_address = 0x8225AC24
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8225ADD0
+registers = ["v41", "v42", "v51", "cr6"]
+jump_address = 0x8225ADD4
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x8225C2C8
 registers = ["v41", "v45"]
 jump_address = 0x8225C2CC
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82261350
+registers = ["v60", "v62", "v61", "cr6"]
+jump_address = 0x82261354
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8226159C
+registers = ["v61", "v62", "v63", "cr6"]
+jump_address = 0x822615A0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822615E8
+registers = ["v56", "v57", "v63", "cr6"]
+jump_address = 0x822615EC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82261A3C
+registers = ["v58", "v60", "v59", "cr6"]
+jump_address = 0x82261A40
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82262AAC
+registers = ["v60", "v61", "v62", "cr6"]
+jump_address = 0x82262AB0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82262DA8
+registers = ["v43", "v44", "v45", "cr6"]
+jump_address = 0x82262DAC
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x82268788
 registers = ["v40", "v43"]
 jump_address = 0x8226878C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82269580
+registers = ["v59", "v61", "v60", "cr6"]
+jump_address = 0x82269584
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8226A8C4
+registers = ["v45", "v46", "v51", "cr6"]
+jump_address = 0x8226A8C8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8226A93C
+registers = ["v37", "v38", "v43", "cr6"]
+jump_address = 0x8226A940
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8226A9AC
+registers = ["v60", "v61", "v35", "cr6"]
+jump_address = 0x8226A9B0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8226AC8C
+registers = ["v55", "v57", "v56", "cr6"]
+jump_address = 0x8226AC90
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8226DC4C
+registers = ["v51", "v53", "v52", "cr6"]
+jump_address = 0x8226DC50
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8226DFBC
+registers = ["v51", "v53", "v52", "cr6"]
+jump_address = 0x8226DFC0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8227277C
+registers = ["v59", "v61", "v60", "cr6"]
+jump_address = 0x82272780
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82273884
+registers = ["v60", "v61", "v126", "cr6"]
+jump_address = 0x82273888
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82276470
+registers = ["v58", "v59", "v62", "cr6"]
+jump_address = 0x82276474
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82277250
+registers = ["v43", "v44", "v50", "cr6"]
+jump_address = 0x82277254
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -485,16 +1019,106 @@ registers = ["v35", "v38"]
 jump_address = 0x82277D98
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82277DB8
+registers = ["v32", "v33", "v54", "cr6"]
+jump_address = 0x82277DBC
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x82277E00
 registers = ["v54", "v57"]
 jump_address = 0x82277E04
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82277F7C
+registers = ["v46", "v47", "v49", "cr6"]
+jump_address = 0x82277F80
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82278054
+registers = ["v42", "v44", "v43", "cr6"]
+jump_address = 0x82278058
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8227D3A4
+registers = ["v57", "v59", "v58", "cr6"]
+jump_address = 0x8227D3A8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8227DE18
+registers = ["v46", "v47", "v48", "cr6"]
+jump_address = 0x8227DE1C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8227DEB0
+registers = ["v39", "v40", "v41", "cr6"]
+jump_address = 0x8227DEB4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8227DF58
+registers = ["v63", "v33", "v32", "cr6"]
+jump_address = 0x8227DF5C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822842D8
+registers = ["v60", "v62", "v61", "cr6"]
+jump_address = 0x822842DC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82285D8C
+registers = ["v61", "v62", "v63", "cr6"]
+jump_address = 0x82285D90
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82285D98
+registers = ["v59", "v60", "v63", "cr6"]
+jump_address = 0x82285D9C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8228761C
+registers = ["v59", "v61", "v60", "cr6"]
+jump_address = 0x82287620
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x8228C2B8
 registers = ["v51", "v54"]
 jump_address = 0x8228C2BC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822960A0
+registers = ["v53", "v54", "v55", "cr6"]
+jump_address = 0x822960A4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82298E18
+registers = ["v48", "v49", "v63", "cr6"]
+jump_address = 0x82298E1C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8229F278
+registers = ["v61", "v62", "v63", "cr6"]
+jump_address = 0x8229F27C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8229FC70
+registers = ["v60", "v61", "v62", "cr6"]
+jump_address = 0x8229FC74
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -509,10 +1133,46 @@ registers = ["v58", "v32"]
 jump_address = 0x8229FEB0
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822A07AC
+registers = ["v50", "v51", "v63", "cr6"]
+jump_address = 0x822A07B0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822A07B8
+registers = ["v48", "v49", "v63", "cr6"]
+jump_address = 0x822A07BC
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x822A2ADC
 registers = ["v48", "v51"]
 jump_address = 0x822A2AE0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822A78BC
+registers = ["v60", "v61", "v62", "cr6"]
+jump_address = 0x822A78C0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822A7A40
+registers = ["v48", "v49", "v50", "cr6"]
+jump_address = 0x822A7A44
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822AA450
+registers = ["v58", "v59", "v60", "cr6"]
+jump_address = 0x822AA454
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822AA564
+registers = ["v51", "v52", "v53", "cr6"]
+jump_address = 0x822AA568
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -521,16 +1181,82 @@ registers = ["v47", "v50"]
 jump_address = 0x822AAEC0
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822BAAC0
+registers = ["v45", "v46", "v62", "cr6"]
+jump_address = 0x822BAAC4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822BAB3C
+registers = ["v36", "v37", "v62", "cr6"]
+jump_address = 0x822BAB40
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822BAD00
+registers = ["v51", "v52", "v58", "cr6"]
+jump_address = 0x822BAD04
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822BAD4C
+registers = ["v47", "v48", "v58", "cr6"]
+jump_address = 0x822BAD50
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822BADA0
+registers = ["v43", "v44", "v58", "cr6"]
+jump_address = 0x822BADA4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822BB96C
+registers = ["v60", "v62", "v61", "cr6"]
+jump_address = 0x822BB970
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822C5204
+registers = ["v58", "v59", "v60", "cr6"]
+jump_address = 0x822C5208
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x822C57AC
 registers = ["v49", "v52"]
 jump_address = 0x822C57B0
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822DDCE0
+registers = ["v59", "v61", "v60", "cr6"]
+jump_address = 0x822DDCE4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822DDD6C
+registers = ["v56", "v57", "v58", "cr6"]
+jump_address = 0x822DDD70
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x822DDEB4
 registers = ["v42", "v45"]
 jump_address = 0x822DDEB8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822DE1C4
+registers = ["v61", "v62", "v63", "cr6"]
+jump_address = 0x822DE1C8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822DE344
+registers = ["v49", "v50", "v51", "cr6"]
+jump_address = 0x822DE348
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -545,10 +1271,100 @@ registers = ["v60", "v63"]
 jump_address = 0x822DEC58
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822E1834
+registers = ["v42", "v43", "v44", "cr6"]
+jump_address = 0x822E1838
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822E2760
+registers = ["v61", "v62", "v63", "cr6"]
+jump_address = 0x822E2764
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822E2FD4
+registers = ["v49", "v50", "v63", "cr6"]
+jump_address = 0x822E2FD8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822E2FE8
+registers = ["v46", "v47", "v63", "cr6"]
+jump_address = 0x822E2FEC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822E3068
+registers = ["v39", "v40", "v63", "cr6"]
+jump_address = 0x822E306C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822E307C
+registers = ["v36", "v37", "v63", "cr6"]
+jump_address = 0x822E3080
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822E3190
+registers = ["v52", "v55", "v56", "cr6"]
+jump_address = 0x822E3194
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822E33A4
+registers = ["v63", "v32", "v33", "cr6"]
+jump_address = 0x822E33A8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822E34E4
+registers = ["v46", "v47", "v48", "cr6"]
+jump_address = 0x822E34E8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822E38FC
+registers = ["v59", "v60", "v63", "cr6"]
+jump_address = 0x822E3900
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822E3908
+registers = ["v57", "v58", "v63", "cr6"]
+jump_address = 0x822E390C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822E3A74
+registers = ["v40", "v126", "v62", "cr6"]
+jump_address = 0x822E3A78
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822E3A80
+registers = ["v38", "v39", "v62", "cr6"]
+jump_address = 0x822E3A84
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822E3B14
+registers = ["v35", "v126", "v37", "cr6"]
+jump_address = 0x822E3B18
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x822E505C
 registers = ["v34", "v37"]
 jump_address = 0x822E5060
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822E581C
+registers = ["v54", "v56", "v55", "cr6"]
+jump_address = 0x822E5820
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -611,10 +1427,88 @@ registers = ["v47", "v49"]
 jump_address = 0x822EB13C
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x822EB350
+registers = ["v35", "v36", "v37", "cr6"]
+jump_address = 0x822EB354
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8237F6F8
+registers = ["v60", "v61", "v63", "cr6"]
+jump_address = 0x8237F6FC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8237F708
+registers = ["v57", "v58", "v63", "cr6"]
+jump_address = 0x8237F70C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82389698
+registers = ["v57", "v58", "v60", "cr6"]
+jump_address = 0x8238969C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8238D590
+registers = ["v35", "v36", "v37", "cr6"]
+jump_address = 0x8238D594
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8238EB14
+registers = ["v36", "v37", "v39", "cr6"]
+jump_address = 0x8238EB18
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x82393780
 registers = ["v54", "v61"]
 jump_address = 0x82393784
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8239473C
+registers = ["v58", "v63", "v62", "cr6"]
+jump_address = 0x82394740
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x823AE3C8
+registers = ["v60", "v62", "v61", "cr6"]
+jump_address = 0x823AE3CC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x823C06D8
+registers = ["v59", "v60", "v61", "cr6"]
+jump_address = 0x823C06DC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x823C074C
+registers = ["v50", "v51", "v52", "cr6"]
+jump_address = 0x823C0750
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x823C0894
+registers = ["v47", "v48", "v49", "cr6"]
+jump_address = 0x823C0898
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x823C0DEC
+registers = ["v47", "v48", "v53", "cr6"]
+jump_address = 0x823C0DF0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x823CCC10
+registers = ["v59", "v60", "v55", "cr6"]
+jump_address = 0x823CCC14
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -623,16 +1517,64 @@ registers = ["v46", "v49"]
 jump_address = 0x823CCCAC
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x823CCF80
+registers = ["v54", "v60", "v55", "cr6"]
+jump_address = 0x823CCF84
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x823CCFCC
+registers = ["v50", "v51", "v55", "cr6"]
+jump_address = 0x823CCFD0
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x823CDF44
 registers = ["v52", "v55"]
 jump_address = 0x823CDF48
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x823D3424
+registers = ["v60", "v61", "v62", "cr6"]
+jump_address = 0x823D3428
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x823D73DC
 registers = ["v63", "v34"]
 jump_address = 0x823D73E0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x823D7474
+registers = ["v58", "v60", "v59", "cr6"]
+jump_address = 0x823D7478
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x823D75B0
+registers = ["v55", "v57", "v56", "cr6"]
+jump_address = 0x823D75B4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x823D8B04
+registers = ["v41", "v42", "v57", "cr6"]
+jump_address = 0x823D8B08
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x823D9300
+registers = ["v43", "v44", "v53", "cr6"]
+jump_address = 0x823D9304
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x823DAA80
+registers = ["v52", "v54", "v53", "cr6"]
+jump_address = 0x823DAA84
 
 [[midasm_hook]]
 name = "PpcVupkd3dHalf4"
@@ -675,6 +1617,72 @@ name = "PpcVupkd3dHalf4"
 address = 0x823DED44
 registers = ["v57", "v58"]
 jump_address = 0x823DED48
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x823F20D8
+registers = ["v61", "v62", "v63", "cr6"]
+jump_address = 0x823F20DC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x823F20E4
+registers = ["v59", "v60", "v63", "cr6"]
+jump_address = 0x823F20E8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x823F55B0
+registers = ["v60", "v62", "v61", "cr6"]
+jump_address = 0x823F55B4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x823F6DC8
+registers = ["v60", "v62", "v61", "cr6"]
+jump_address = 0x823F6DCC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x823FCBA8
+registers = ["v49", "v50", "v52", "cr6"]
+jump_address = 0x823FCBAC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x823FEC38
+registers = ["v55", "v57", "v56", "cr6"]
+jump_address = 0x823FEC3C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82403164
+registers = ["v61", "v62", "v127", "cr6"]
+jump_address = 0x82403168
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x824031A4
+registers = ["v58", "v59", "v127", "cr6"]
+jump_address = 0x824031A8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x824031C0
+registers = ["v56", "v57", "v127", "cr6"]
+jump_address = 0x824031C4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x824031DC
+registers = ["v54", "v55", "v127", "cr6"]
+jump_address = 0x824031E0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82403928
+registers = ["v53", "v54", "v55", "cr6"]
+jump_address = 0x8240392C
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -725,6 +1733,36 @@ registers = ["v57", "v63"]
 jump_address = 0x8240A1C4
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8240B9C8
+registers = ["v59", "v60", "v61", "cr6"]
+jump_address = 0x8240B9CC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8240BEFC
+registers = ["v47", "v48", "v126", "cr6"]
+jump_address = 0x8240BF00
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8240BF14
+registers = ["v45", "v46", "v126", "cr6"]
+jump_address = 0x8240BF18
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8240BF30
+registers = ["v43", "v44", "v126", "cr6"]
+jump_address = 0x8240BF34
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8240C898
+registers = ["v54", "v55", "v59", "cr6"]
+jump_address = 0x8240C89C
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x8240CBA0
 registers = ["v40", "v43"]
@@ -735,6 +1773,66 @@ name = "PpcVnor_abb"
 address = 0x8240CC04
 registers = ["v63", "v34"]
 jump_address = 0x8240CC08
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82426FF8
+registers = ["v59", "v61", "v60", "cr6"]
+jump_address = 0x82426FFC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82427100
+registers = ["v59", "v61", "v60", "cr6"]
+jump_address = 0x82427104
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x824271D8
+registers = ["v59", "v61", "v60", "cr6"]
+jump_address = 0x824271DC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x824272B8
+registers = ["v59", "v61", "v60", "cr6"]
+jump_address = 0x824272BC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x824273C0
+registers = ["v59", "v61", "v60", "cr6"]
+jump_address = 0x824273C4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8242E104
+registers = ["v35", "v37", "v36", "cr6"]
+jump_address = 0x8242E108
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x824537AC
+registers = ["v58", "v59", "v60", "cr6"]
+jump_address = 0x824537B0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82453970
+registers = ["v61", "v62", "v63", "cr6"]
+jump_address = 0x82453974
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x824543B8
+registers = ["v41", "v42", "v45", "cr6"]
+jump_address = 0x824543BC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82454518
+registers = ["v62", "v32", "v35", "cr6"]
+jump_address = 0x8245451C
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -773,10 +1871,40 @@ registers = ["v42", "v45"]
 jump_address = 0x824578C0
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8245792C
+registers = ["v39", "v40", "v62", "cr6"]
+jump_address = 0x82457930
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82457938
+registers = ["v37", "v38", "v62", "cr6"]
+jump_address = 0x8245793C
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x824579CC
 registers = ["v61", "v33"]
 jump_address = 0x824579D0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82458624
+registers = ["v52", "v61", "v62", "cr6"]
+jump_address = 0x82458628
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x824586A4
+registers = ["v49", "v61", "v62", "cr6"]
+jump_address = 0x824586A8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82458714
+registers = ["v46", "v61", "v62", "cr6"]
+jump_address = 0x82458718
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -789,6 +1917,24 @@ name = "PpcVnor_abb"
 address = 0x82459158
 registers = ["v39", "v42"]
 jump_address = 0x8245915C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x824592A8
+registers = ["v61", "v62", "v63", "cr6"]
+jump_address = 0x824592AC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x824592B4
+registers = ["v59", "v60", "v63", "cr6"]
+jump_address = 0x824592B8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x824595CC
+registers = ["v60", "v62", "v61", "cr6"]
+jump_address = 0x824595D0
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -807,6 +1953,48 @@ name = "PpcVnor_abb"
 address = 0x8246CC90
 registers = ["v47", "v50"]
 jump_address = 0x8246CC94
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8246DAFC
+registers = ["v37", "v42", "v38", "cr6"]
+jump_address = 0x8246DB00
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8246F650
+registers = ["v56", "v57", "v59", "cr6"]
+jump_address = 0x8246F654
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8246F95C
+registers = ["v58", "v59", "v60", "cr6"]
+jump_address = 0x8246F960
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8246FA50
+registers = ["v58", "v59", "v60", "cr6"]
+jump_address = 0x8246FA54
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x824723EC
+registers = ["v58", "v59", "v60", "cr6"]
+jump_address = 0x824723F0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82472484
+registers = ["v46", "v47", "v48", "cr6"]
+jump_address = 0x82472488
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82474320
+registers = ["v55", "v56", "v57", "cr6"]
+jump_address = 0x82474324
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -881,6 +2069,24 @@ registers = ["v55", "v59"]
 jump_address = 0x8249CE94
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x824B50B4
+registers = ["v59", "v61", "v60", "cr6"]
+jump_address = 0x824B50B8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x824B5310
+registers = ["v60", "v61", "v63", "cr6"]
+jump_address = 0x824B5314
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x824B5678
+registers = ["v45", "v46", "v63", "cr6"]
+jump_address = 0x824B567C
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x824B6D00
 registers = ["v46", "v49"]
@@ -893,10 +2099,118 @@ registers = ["v59", "v62"]
 jump_address = 0x824B6D94
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x824B8AD4
+registers = ["v46", "v48", "v47", "cr6"]
+jump_address = 0x824B8AD8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x824BB6E4
+registers = ["v32", "v33", "v34", "cr6"]
+jump_address = 0x824BB6E8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x824BB9C0
+registers = ["v57", "v58", "v63", "cr6"]
+jump_address = 0x824BB9C4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x824BBA04
+registers = ["v52", "v53", "v63", "cr6"]
+jump_address = 0x824BBA08
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x824BBA44
+registers = ["v48", "v49", "v63", "cr6"]
+jump_address = 0x824BBA48
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x824BCE18
+registers = ["v48", "v50", "v49", "cr6"]
+jump_address = 0x824BCE1C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x824C0564
+registers = ["v59", "v61", "v60", "cr6"]
+jump_address = 0x824C0568
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x824C1488
+registers = ["v59", "v60", "v61", "cr6"]
+jump_address = 0x824C148C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x824C14B0
+registers = ["v56", "v57", "v61", "cr6"]
+jump_address = 0x824C14B4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x824C15A4
+registers = ["v49", "v50", "v63", "cr6"]
+jump_address = 0x824C15A8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x824C15B4
+registers = ["v47", "v48", "v63", "cr6"]
+jump_address = 0x824C15B8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x824C15D0
+registers = ["v45", "v46", "v63", "cr6"]
+jump_address = 0x824C15D4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x824C2958
+registers = ["v59", "v60", "v61", "cr6"]
+jump_address = 0x824C295C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x824C3304
+registers = ["v42", "v43", "v48", "cr6"]
+jump_address = 0x824C3308
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x824EAD9C
+registers = ["v51", "v52", "v61", "cr6"]
+jump_address = 0x824EADA0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x824F6244
+registers = ["v60", "v61", "v62", "cr6"]
+jump_address = 0x824F6248
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x82512674
 registers = ["v46", "v51"]
 jump_address = 0x82512678
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x825602D4
+registers = ["v59", "v60", "v61", "cr6"]
+jump_address = 0x825602D8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x825602F0
+registers = ["v57", "v58", "v61", "cr6"]
+jump_address = 0x825602F4
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -911,10 +2225,76 @@ registers = ["v32", "v42"]
 jump_address = 0x825608B4
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82560F28
+registers = ["v60", "v62", "v61", "cr6"]
+jump_address = 0x82560F2C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82565E38
+registers = ["v63", "v125", "v126", "cr6"]
+jump_address = 0x82565E3C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82565F14
+registers = ["v59", "v125", "v126", "cr6"]
+jump_address = 0x82565F18
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8256BA28
+registers = ["v61", "v62", "v63", "cr6"]
+jump_address = 0x8256BA2C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8256D4D0
+registers = ["v54", "v56", "v55", "cr6"]
+jump_address = 0x8256D4D4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82583F74
+registers = ["v32", "v34", "v33", "cr6"]
+jump_address = 0x82583F78
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82584148
+registers = ["v56", "v58", "v57", "cr6"]
+jump_address = 0x8258414C
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x825AC008
 registers = ["v36", "v39"]
 jump_address = 0x825AC00C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x825AD85C
+registers = ["v42", "v43", "v63", "cr6"]
+jump_address = 0x825AD860
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x825AD868
+registers = ["v40", "v41", "v63", "cr6"]
+jump_address = 0x825AD86C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x825D3844
+registers = ["v60", "v61", "v62", "cr6"]
+jump_address = 0x825D3848
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x825D3874
+registers = ["v58", "v59", "v62", "cr6"]
+jump_address = 0x825D3878
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -929,6 +2309,18 @@ registers = ["v46", "v49"]
 jump_address = 0x825D5490
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x825D679C
+registers = ["v60", "v61", "v62", "cr6"]
+jump_address = 0x825D67A0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x825D67B8
+registers = ["v58", "v59", "v62", "cr6"]
+jump_address = 0x825D67BC
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x825D6F34
 registers = ["v45", "v48"]
@@ -941,10 +2333,100 @@ registers = ["v50", "v53"]
 jump_address = 0x825DC1BC
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x825DCAD0
+registers = ["v57", "v58", "v60", "cr6"]
+jump_address = 0x825DCAD4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x825DCAF8
+registers = ["v54", "v55", "v60", "cr6"]
+jump_address = 0x825DCAFC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x825DE25C
+registers = ["v59", "v60", "v62", "cr6"]
+jump_address = 0x825DE260
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x825DE510
+registers = ["v60", "v62", "v63", "cr6"]
+jump_address = 0x825DE514
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x825DE564
+registers = ["v56", "v62", "v63", "cr6"]
+jump_address = 0x825DE568
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x825DEE78
+registers = ["v59", "v61", "v60", "cr6"]
+jump_address = 0x825DEE7C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x825DF470
+registers = ["v52", "v53", "v54", "cr6"]
+jump_address = 0x825DF474
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x825DF644
+registers = ["v56", "v57", "v58", "cr6"]
+jump_address = 0x825DF648
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x825DF804
+registers = ["v56", "v57", "v58", "cr6"]
+jump_address = 0x825DF808
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x825DFCC8
+registers = ["v58", "v60", "v59", "cr6"]
+jump_address = 0x825DFCCC
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x825E0870
 registers = ["v52", "v55"]
 jump_address = 0x825E0874
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x825E23B0
+registers = ["v58", "v59", "v62", "cr6"]
+jump_address = 0x825E23B4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x825E2D6C
+registers = ["v59", "v60", "v62", "cr6"]
+jump_address = 0x825E2D70
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x825E3440
+registers = ["v58", "v59", "v61", "cr6"]
+jump_address = 0x825E3444
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x825E3870
+registers = ["v59", "v60", "v61", "cr6"]
+jump_address = 0x825E3874
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x825E3880
+registers = ["v57", "v58", "v61", "cr6"]
+jump_address = 0x825E3884
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -1007,10 +2489,58 @@ registers = ["v49", "v52"]
 jump_address = 0x82607D14
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8261E618
+registers = ["v38", "v40", "v39", "cr6"]
+jump_address = 0x8261E61C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82621228
+registers = ["v56", "v57", "v58", "cr6"]
+jump_address = 0x8262122C
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x82628AE8
 registers = ["v47", "v50"]
 jump_address = 0x82628AEC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8262C508
+registers = ["v60", "v62", "v61", "cr6"]
+jump_address = 0x8262C50C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8262D1A8
+registers = ["v60", "v61", "v62", "cr6"]
+jump_address = 0x8262D1AC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8262D7DC
+registers = ["v57", "v58", "v62", "cr6"]
+jump_address = 0x8262D7E0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8262D83C
+registers = ["v54", "v55", "v62", "cr6"]
+jump_address = 0x8262D840
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8262D860
+registers = ["v51", "v52", "v62", "cr6"]
+jump_address = 0x8262D864
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8262F4A8
+registers = ["v58", "v59", "v62", "cr6"]
+jump_address = 0x8262F4AC
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -1025,10 +2555,46 @@ registers = ["v52", "v55"]
 jump_address = 0x82632110
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82633BA0
+registers = ["v51", "v52", "v53", "cr6"]
+jump_address = 0x82633BA4
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x82633C3C
 registers = ["v33", "v36"]
 jump_address = 0x82633C40
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82633DE8
+registers = ["v49", "v52", "v53", "cr6"]
+jump_address = 0x82633DEC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8263798C
+registers = ["v49", "v50", "v51", "cr6"]
+jump_address = 0x82637990
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82637CDC
+registers = ["v56", "v57", "v62", "cr6"]
+jump_address = 0x82637CE0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82637D10
+registers = ["v54", "v55", "v62", "cr6"]
+jump_address = 0x82637D14
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82637DBC
+registers = ["v48", "v50", "v49", "cr6"]
+jump_address = 0x82637DC0
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -1037,16 +2603,118 @@ registers = ["v45", "v48"]
 jump_address = 0x82639DD4
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8263B8FC
+registers = ["v58", "v59", "v60", "cr6"]
+jump_address = 0x8263B900
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8263CC70
+registers = ["v37", "v38", "v62", "cr6"]
+jump_address = 0x8263CC74
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8263CCD0
+registers = ["v60", "v61", "v62", "cr6"]
+jump_address = 0x8263CCD4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8263CF94
+registers = ["v51", "v52", "v53", "cr6"]
+jump_address = 0x8263CF98
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8263D59C
+registers = ["v61", "v62", "v126", "cr6"]
+jump_address = 0x8263D5A0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8263D5DC
+registers = ["v56", "v57", "v126", "cr6"]
+jump_address = 0x8263D5E0
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x82649FFC
 registers = ["v51", "v54"]
 jump_address = 0x8264A000
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8265EE28
+registers = ["v59", "v60", "v61", "cr6"]
+jump_address = 0x8265EE2C
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x8265EF58
 registers = ["v52", "v55"]
 jump_address = 0x8265EF5C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8265F50C
+registers = ["v59", "v61", "v60", "cr6"]
+jump_address = 0x8265F510
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8265F580
+registers = ["v54", "v56", "v55", "cr6"]
+jump_address = 0x8265F584
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8265FC94
+registers = ["v52", "v54", "v53", "cr6"]
+jump_address = 0x8265FC98
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8265FE58
+registers = ["v44", "v45", "v47", "cr6"]
+jump_address = 0x8265FE5C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8266064C
+registers = ["v57", "v58", "v60", "cr6"]
+jump_address = 0x82660650
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x826609A0
+registers = ["v60", "v61", "v62", "cr6"]
+jump_address = 0x826609A4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x826609E4
+registers = ["v57", "v58", "v62", "cr6"]
+jump_address = 0x826609E8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82661B30
+registers = ["v52", "v53", "v54", "cr6"]
+jump_address = 0x82661B34
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82661C2C
+registers = ["v49", "v50", "v63", "cr6"]
+jump_address = 0x82661C30
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82661C38
+registers = ["v47", "v48", "v63", "cr6"]
+jump_address = 0x82661C3C
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -1059,6 +2727,18 @@ name = "PpcVnor_abb"
 address = 0x826873A0
 registers = ["v49", "v52"]
 jump_address = 0x826873A4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82689E38
+registers = ["v59", "v60", "v61", "cr6"]
+jump_address = 0x82689E3C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82695B6C
+registers = ["v58", "v59", "v60", "cr6"]
+jump_address = 0x82695B70
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -1127,10 +2807,40 @@ registers = ["v59", "v32"]
 jump_address = 0x826982F0
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82698524
+registers = ["v57", "v60", "v58", "cr6"]
+jump_address = 0x82698528
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82698718
+registers = ["v39", "v41", "v40", "cr6"]
+jump_address = 0x8269871C
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x82698C84
 registers = ["v43", "v47"]
 jump_address = 0x82698C88
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8269AD00
+registers = ["v60", "v62", "v61", "cr6"]
+jump_address = 0x8269AD04
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8269ADCC
+registers = ["v55", "v56", "v59", "cr6"]
+jump_address = 0x8269ADD0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8269AE3C
+registers = ["v51", "v52", "v54", "cr6"]
+jump_address = 0x8269AE40
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -1163,6 +2873,24 @@ registers = ["v49", "v52"]
 jump_address = 0x826B957C
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x826B95B0
+registers = ["v46", "v47", "v54", "cr6"]
+jump_address = 0x826B95B4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x826BBA98
+registers = ["v38", "v39", "v40", "cr6"]
+jump_address = 0x826BBA9C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x826BC700
+registers = ["v55", "v56", "v57", "cr6"]
+jump_address = 0x826BC704
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x826BCE58
 registers = ["v47", "v50"]
@@ -1187,16 +2915,106 @@ registers = ["v55", "v58"]
 jump_address = 0x826BD6E4
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x826BEA3C
+registers = ["v58", "v59", "v62", "cr6"]
+jump_address = 0x826BEA40
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x826BEC58
+registers = ["v58", "v59", "v60", "cr6"]
+jump_address = 0x826BEC5C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x826C0A0C
+registers = ["v59", "v61", "v60", "cr6"]
+jump_address = 0x826C0A10
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x826C29E8
+registers = ["v39", "v41", "v40", "cr6"]
+jump_address = 0x826C29EC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x826C3E8C
+registers = ["v50", "v51", "v52", "cr6"]
+jump_address = 0x826C3E90
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x826C4C48
+registers = ["v59", "v61", "v60", "cr6"]
+jump_address = 0x826C4C4C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x826C72E4
+registers = ["v60", "v62", "v61", "cr6"]
+jump_address = 0x826C72E8
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x826C7600
 registers = ["v41", "v43"]
 jump_address = 0x826C7604
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x826C83E0
+registers = ["v60", "v61", "v124", "cr6"]
+jump_address = 0x826C83E4
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x826CFA5C
 registers = ["v63", "v34"]
 jump_address = 0x826CFA60
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x826D1878
+registers = ["v60", "v61", "v127", "cr6"]
+jump_address = 0x826D187C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x826D18C0
+registers = ["v57", "v58", "v127", "cr6"]
+jump_address = 0x826D18C4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x826D18E0
+registers = ["v55", "v56", "v127", "cr6"]
+jump_address = 0x826D18E4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x826D1900
+registers = ["v53", "v54", "v127", "cr6"]
+jump_address = 0x826D1904
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x826D4350
+registers = ["v58", "v59", "v60", "cr6"]
+jump_address = 0x826D4354
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x826D5678
+registers = ["v59", "v60", "v63", "cr6"]
+jump_address = 0x826D567C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x826D5BE8
+registers = ["v45", "v46", "v49", "cr6"]
+jump_address = 0x826D5BEC
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -1223,16 +3041,82 @@ registers = ["v32", "v35"]
 jump_address = 0x826E12FC
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x826E13F4
+registers = ["v51", "v52", "v53", "cr6"]
+jump_address = 0x826E13F8
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x826E15AC
 registers = ["v57", "v61"]
 jump_address = 0x826E15B0
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x827154EC
+registers = ["v60", "v61", "v63", "cr6"]
+jump_address = 0x827154F0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8271557C
+registers = ["v60", "v61", "v63", "cr6"]
+jump_address = 0x82715580
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x827237FC
+registers = ["v49", "v50", "v52", "cr6"]
+jump_address = 0x82723800
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82723A9C
+registers = ["v56", "v57", "v59", "cr6"]
+jump_address = 0x82723AA0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82726354
+registers = ["v60", "v61", "v62", "cr6"]
+jump_address = 0x82726358
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x82726664
 registers = ["v51", "v57"]
 jump_address = 0x82726668
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x827296E8
+registers = ["v60", "v62", "v61", "cr6"]
+jump_address = 0x827296EC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82729E58
+registers = ["v59", "v60", "v61", "cr6"]
+jump_address = 0x82729E5C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82729FC4
+registers = ["v60", "v61", "v62", "cr6"]
+jump_address = 0x82729FC8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8272B524
+registers = ["v60", "v62", "v61", "cr6"]
+jump_address = 0x8272B528
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8272BAE0
+registers = ["v60", "v61", "v62", "cr6"]
+jump_address = 0x8272BAE4
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -1247,10 +3131,88 @@ registers = ["v45", "v48"]
 jump_address = 0x8272C484
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8272D55C
+registers = ["v59", "v60", "v61", "cr6"]
+jump_address = 0x8272D560
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8272EEE0
+registers = ["v58", "v59", "v60", "cr6"]
+jump_address = 0x8272EEE4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8273226C
+registers = ["v60", "v62", "v61", "cr6"]
+jump_address = 0x82732270
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8273292C
+registers = ["v58", "v60", "v59", "cr6"]
+jump_address = 0x82732930
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8273304C
+registers = ["v47", "v48", "v50", "cr6"]
+jump_address = 0x82733050
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x827337C8
+registers = ["v44", "v47", "v46", "cr6"]
+jump_address = 0x827337CC
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x827337E8
 registers = ["v39", "v42"]
 jump_address = 0x827337EC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82733910
+registers = ["v61", "v62", "v63", "cr6"]
+jump_address = 0x82733914
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x827385E4
+registers = ["v59", "v61", "v60", "cr6"]
+jump_address = 0x827385E8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8273A468
+registers = ["v53", "v62", "v63", "cr6"]
+jump_address = 0x8273A46C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8273A470
+registers = ["v52", "v62", "v63", "cr6"]
+jump_address = 0x8273A474
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8273A55C
+registers = ["v57", "v58", "v59", "cr6"]
+jump_address = 0x8273A560
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8273B0F4
+registers = ["v39", "v40", "v41", "cr6"]
+jump_address = 0x8273B0F8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8273B1C4
+registers = ["v63", "v33", "v32", "cr6"]
+jump_address = 0x8273B1C8
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -1265,6 +3227,12 @@ registers = ["v35", "v38"]
 jump_address = 0x8273BAF0
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8273BC4C
+registers = ["v55", "v57", "v56", "cr6"]
+jump_address = 0x8273BC50
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x8273BD54
 registers = ["v45", "v48"]
@@ -1275,6 +3243,24 @@ name = "PpcVnor_abb"
 address = 0x8273BFD4
 registers = ["v36", "v39"]
 jump_address = 0x8273BFD8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8273C49C
+registers = ["v54", "v55", "v63", "cr6"]
+jump_address = 0x8273C4A0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8273C4A8
+registers = ["v52", "v53", "v63", "cr6"]
+jump_address = 0x8273C4AC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8273C50C
+registers = ["v47", "v49", "v48", "cr6"]
+jump_address = 0x8273C510
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -1295,10 +3281,58 @@ registers = ["v61", "v32"]
 jump_address = 0x8273EC2C
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8273ECAC
+registers = ["v59", "v61", "v60", "cr6"]
+jump_address = 0x8273ECB0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8273F530
+registers = ["v58", "v59", "v61", "cr6"]
+jump_address = 0x8273F534
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8273F760
+registers = ["v60", "v62", "v61", "cr6"]
+jump_address = 0x8273F764
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x8273FC14
 registers = ["v52", "v54"]
 jump_address = 0x8273FC18
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x827404AC
+registers = ["v59", "v60", "v62", "cr6"]
+jump_address = 0x827404B0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x827404D0
+registers = ["v56", "v58", "v57", "cr6"]
+jump_address = 0x827404D4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x827404DC
+registers = ["v54", "v55", "v62", "cr6"]
+jump_address = 0x827404E0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82740514
+registers = ["v49", "v50", "v62", "cr6"]
+jump_address = 0x82740518
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82741F64
+registers = ["v52", "v54", "v53", "cr6"]
+jump_address = 0x82741F68
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -1313,10 +3347,22 @@ registers = ["v36", "v45"]
 jump_address = 0x82742208
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82742240
+registers = ["v32", "v34", "v33", "cr6"]
+jump_address = 0x82742244
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x8274263C
 registers = ["v51", "v59"]
 jump_address = 0x82742640
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8274271C
+registers = ["v60", "v61", "v62", "cr6"]
+jump_address = 0x82742720
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -1325,10 +3371,22 @@ registers = ["v50", "v53"]
 jump_address = 0x82742B7C
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8274311C
+registers = ["v60", "v62", "v61", "cr6"]
+jump_address = 0x82743120
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x82743458
 registers = ["v42", "v46"]
 jump_address = 0x8274345C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82743788
+registers = ["v58", "v59", "v60", "cr6"]
+jump_address = 0x8274378C
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -1421,6 +3479,18 @@ registers = ["v47", "v50"]
 jump_address = 0x82749A18
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82749B98
+registers = ["v61", "v62", "v125", "cr6"]
+jump_address = 0x82749B9C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82749BD4
+registers = ["v58", "v59", "v125", "cr6"]
+jump_address = 0x82749BD8
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x8274CEAC
 registers = ["v52", "v61"]
@@ -1469,6 +3539,24 @@ registers = ["v50", "v53"]
 jump_address = 0x8274E768
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8274F478
+registers = ["v51", "v52", "v62", "cr6"]
+jump_address = 0x8274F47C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8274F4C8
+registers = ["v47", "v48", "v62", "cr6"]
+jump_address = 0x8274F4CC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8274F4D4
+registers = ["v45", "v46", "v62", "cr6"]
+jump_address = 0x8274F4D8
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x8274F870
 registers = ["v56", "v61"]
@@ -1479,6 +3567,12 @@ name = "PpcVnor_abb"
 address = 0x8274FD80
 registers = ["v32", "v35"]
 jump_address = 0x8274FD84
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8274FDB4
+registers = ["v60", "v62", "v61", "cr6"]
+jump_address = 0x8274FDB8
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -1505,10 +3599,64 @@ registers = ["v45", "v48"]
 jump_address = 0x827508AC
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8275588C
+registers = ["v60", "v62", "v61", "cr6"]
+jump_address = 0x82755890
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x827558C0
+registers = ["v57", "v58", "v59", "cr6"]
+jump_address = 0x827558C4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82755A98
+registers = ["v60", "v62", "v61", "cr6"]
+jump_address = 0x82755A9C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82755BDC
+registers = ["v51", "v52", "v53", "cr6"]
+jump_address = 0x82755BE0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82755CF0
+registers = ["v61", "v62", "v63", "cr6"]
+jump_address = 0x82755CF4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8275652C
+registers = ["v59", "v60", "v61", "cr6"]
+jump_address = 0x82756530
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82756AD0
+registers = ["v59", "v61", "v60", "cr6"]
+jump_address = 0x82756AD4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82756C14
+registers = ["v60", "v62", "v61", "cr6"]
+jump_address = 0x82756C18
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x82757B68
 registers = ["v52", "v55"]
 jump_address = 0x82757B6C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82757BB4
+registers = ["v48", "v50", "v49", "cr6"]
+jump_address = 0x82757BB8
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -1523,10 +3671,28 @@ registers = ["v58", "v63"]
 jump_address = 0x82757D10
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82758C3C
+registers = ["v60", "v61", "v63", "cr6"]
+jump_address = 0x82758C40
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x82758F84
 registers = ["v41", "v44"]
 jump_address = 0x82758F88
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8275A40C
+registers = ["v60", "v61", "v62", "cr6"]
+jump_address = 0x8275A410
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8275A4E8
+registers = ["v46", "v47", "v62", "cr6"]
+jump_address = 0x8275A4EC
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -1539,6 +3705,36 @@ name = "PpcVnor_abb"
 address = 0x8275BA4C
 registers = ["v34", "v37"]
 jump_address = 0x8275BA50
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8275BD18
+registers = ["v53", "v54", "v56", "cr6"]
+jump_address = 0x8275BD1C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8275BD9C
+registers = ["v42", "v43", "v45", "cr6"]
+jump_address = 0x8275BDA0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8275E4BC
+registers = ["v51", "v52", "v54", "cr6"]
+jump_address = 0x8275E4C0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8275E8A0
+registers = ["v60", "v62", "v61", "cr6"]
+jump_address = 0x8275E8A4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82764A24
+registers = ["v60", "v61", "v63", "cr6"]
+jump_address = 0x82764A28
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -1565,6 +3761,18 @@ registers = ["v48", "v51"]
 jump_address = 0x82767088
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x827670F4
+registers = ["v44", "v46", "v45", "cr6"]
+jump_address = 0x827670F8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8276B160
+registers = ["v47", "v48", "v49", "cr6"]
+jump_address = 0x8276B164
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x8276C544
 registers = ["v34", "v40"]
@@ -1587,6 +3795,18 @@ name = "PpcVnor_abb"
 address = 0x8276CEFC
 registers = ["v41", "v42"]
 jump_address = 0x8276CF00
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8276CF48
+registers = ["v34", "v35", "v37", "cr6"]
+jump_address = 0x8276CF4C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8276D778
+registers = ["v55", "v56", "v57", "cr6"]
+jump_address = 0x8276D77C
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -1613,6 +3833,12 @@ registers = ["v38", "v43"]
 jump_address = 0x827738B4
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82773CE8
+registers = ["v60", "v62", "v61", "cr6"]
+jump_address = 0x82773CEC
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x82773F70
 registers = ["v48", "v51"]
@@ -1631,10 +3857,34 @@ registers = ["v49", "v52"]
 jump_address = 0x82774374
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82774724
+registers = ["v59", "v60", "v63", "cr6"]
+jump_address = 0x82774728
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82774738
+registers = ["v57", "v58", "v63", "cr6"]
+jump_address = 0x8277473C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x827748E8
+registers = ["v50", "v52", "v51", "cr6"]
+jump_address = 0x827748EC
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x82774970
 registers = ["v47", "v121"]
 jump_address = 0x82774974
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82774A50
+registers = ["v36", "v38", "v37", "cr6"]
+jump_address = 0x82774A54
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -1643,10 +3893,40 @@ registers = ["v33", "v121"]
 jump_address = 0x82774ADC
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82774FD8
+registers = ["v43", "v45", "v44", "cr6"]
+jump_address = 0x82774FDC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x827763E4
+registers = ["v35", "v37", "v36", "cr6"]
+jump_address = 0x827763E8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8277C5E4
+registers = ["v60", "v62", "v61", "cr6"]
+jump_address = 0x8277C5E8
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x8277C660
 registers = ["v47", "v50"]
 jump_address = 0x8277C664
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8277C840
+registers = ["v60", "v62", "v61", "cr6"]
+jump_address = 0x8277C844
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8277C964
+registers = ["v60", "v62", "v61", "cr6"]
+jump_address = 0x8277C968
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -1655,16 +3935,46 @@ registers = ["v49", "v52"]
 jump_address = 0x8277CAE8
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8277CAF0
+registers = ["v46", "v48", "v55", "cr6"]
+jump_address = 0x8277CAF4
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x8277CD48
 registers = ["v61", "v34"]
 jump_address = 0x8277CD4C
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8277CD68
+registers = ["v58", "v59", "v62", "cr6"]
+jump_address = 0x8277CD6C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8277CE58
+registers = ["v47", "v48", "v62", "cr6"]
+jump_address = 0x8277CE5C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8277D1CC
+registers = ["v54", "v56", "v57", "cr6"]
+jump_address = 0x8277D1D0
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x8277D298
 registers = ["v42", "v45"]
 jump_address = 0x8277D29C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8277D46C
+registers = ["v60", "v61", "v62", "cr6"]
+jump_address = 0x8277D470
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -1677,6 +3987,12 @@ name = "PpcVnor_abb"
 address = 0x8277D9B0
 registers = ["v48", "v51"]
 jump_address = 0x8277D9B4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8277D9E0
+registers = ["v44", "v46", "v45", "cr6"]
+jump_address = 0x8277D9E4
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -1701,6 +4017,12 @@ name = "PpcVnor_abb"
 address = 0x8277FC10
 registers = ["v51", "v54"]
 jump_address = 0x8277FC14
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8277FF9C
+registers = ["v58", "v59", "v60", "cr6"]
+jump_address = 0x8277FFA0
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -1749,6 +4071,12 @@ name = "PpcVnor_abb"
 address = 0x82783B90
 registers = ["v51", "v54"]
 jump_address = 0x82783B94
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82783E40
+registers = ["v60", "v62", "v61", "cr6"]
+jump_address = 0x82783E44
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -1811,6 +4139,12 @@ registers = ["v48", "v51"]
 jump_address = 0x82786768
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x827869CC
+registers = ["v38", "v40", "v39", "cr6"]
+jump_address = 0x827869D0
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x8278753C
 registers = ["v52", "v54"]
@@ -1847,10 +4181,148 @@ registers = ["v59", "v33"]
 jump_address = 0x82787DA0
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x827881B8
+registers = ["v48", "v50", "v49", "cr6"]
+jump_address = 0x827881BC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8278AF78
+registers = ["v57", "v58", "v59", "cr6"]
+jump_address = 0x8278AF7C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8278B0CC
+registers = ["v44", "v45", "v60", "cr6"]
+jump_address = 0x8278B0D0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8278B12C
+registers = ["v40", "v41", "v60", "cr6"]
+jump_address = 0x8278B130
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x8278B438
 registers = ["v50", "v53"]
 jump_address = 0x8278B43C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8278B6BC
+registers = ["v33", "v35", "v34", "cr6"]
+jump_address = 0x8278B6C0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8278B6FC
+registers = ["v61", "v62", "v32", "cr6"]
+jump_address = 0x8278B700
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8278B9D4
+registers = ["v61", "v62", "v63", "cr6"]
+jump_address = 0x8278B9D8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8278B9E8
+registers = ["v58", "v59", "v63", "cr6"]
+jump_address = 0x8278B9EC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8278EB58
+registers = ["v42", "v44", "v43", "cr6"]
+jump_address = 0x8278EB5C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8278EDB0
+registers = ["v59", "v61", "v60", "cr6"]
+jump_address = 0x8278EDB4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8278F00C
+registers = ["v50", "v51", "v54", "cr6"]
+jump_address = 0x8278F010
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8278F12C
+registers = ["v40", "v42", "v41", "cr6"]
+jump_address = 0x8278F130
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8278F4A4
+registers = ["v49", "v51", "v50", "cr6"]
+jump_address = 0x8278F4A8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8278F7BC
+registers = ["v40", "v120", "v119", "cr6"]
+jump_address = 0x8278F7C0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8278F7C8
+registers = ["v38", "v39", "v119", "cr6"]
+jump_address = 0x8278F7CC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8278F8EC
+registers = ["v62", "v120", "v119", "cr6"]
+jump_address = 0x8278F8F0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8278F9A0
+registers = ["v60", "v61", "v119", "cr6"]
+jump_address = 0x8278F9A4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82792BC4
+registers = ["v58", "v60", "v59", "cr6"]
+jump_address = 0x82792BC8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8279352C
+registers = ["v59", "v61", "v60", "cr6"]
+jump_address = 0x82793530
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82793558
+registers = ["v56", "v58", "v57", "cr6"]
+jump_address = 0x8279355C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82793FA0
+registers = ["v49", "v50", "v63", "cr6"]
+jump_address = 0x82793FA4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82793FD8
+registers = ["v46", "v48", "v63", "cr6"]
+jump_address = 0x82793FDC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82794570
+registers = ["v59", "v61", "v60", "cr6"]
+jump_address = 0x82794574
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -1877,10 +4349,22 @@ registers = ["v48", "v51"]
 jump_address = 0x82795400
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8279541C
+registers = ["v45", "v46", "v54", "cr6"]
+jump_address = 0x82795420
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x82795C28
 registers = ["v49", "v52"]
 jump_address = 0x82795C2C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82798A98
+registers = ["v59", "v61", "v60", "cr6"]
+jump_address = 0x82798A9C
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -1895,6 +4379,12 @@ registers = ["v43", "v46"]
 jump_address = 0x8279940C
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8279B7BC
+registers = ["v60", "v61", "v62", "cr6"]
+jump_address = 0x8279B7C0
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x8279BD0C
 registers = ["v53", "v63"]
@@ -1905,6 +4395,12 @@ name = "PpcVnor_abb"
 address = 0x8279CB08
 registers = ["v44", "v47"]
 jump_address = 0x8279CB0C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8279CB40
+registers = ["v33", "v41", "v35", "cr6"]
+jump_address = 0x8279CB44
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -1929,6 +4425,12 @@ name = "PpcVnor_abb"
 address = 0x8279CDAC
 registers = ["v54", "v57"]
 jump_address = 0x8279CDB0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x827A03C8
+registers = ["v60", "v61", "v62", "cr6"]
+jump_address = 0x827A03CC
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -1967,6 +4469,18 @@ registers = ["v52", "v55"]
 jump_address = 0x827D37B0
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x827E5334
+registers = ["v59", "v61", "v60", "cr6"]
+jump_address = 0x827E5338
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x827E5458
+registers = ["v52", "v54", "v53", "cr6"]
+jump_address = 0x827E545C
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x827EA420
 registers = ["v48", "v58"]
@@ -1991,10 +4505,22 @@ registers = ["v58", "v61"]
 jump_address = 0x827EA764
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x827F1DE8
+registers = ["v60", "v61", "v62", "cr6"]
+jump_address = 0x827F1DEC
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x827F1E74
 registers = ["v43", "v46"]
 jump_address = 0x827F1E78
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82803FE0
+registers = ["v53", "v54", "v55", "cr6"]
+jump_address = 0x82803FE4
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -2009,10 +4535,64 @@ registers = ["v38", "v41"]
 jump_address = 0x82805CCC
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82805DD8
+registers = ["v60", "v62", "v61", "cr6"]
+jump_address = 0x82805DDC
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x82806798
 registers = ["v48", "v50"]
 jump_address = 0x8280679C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82824AF0
+registers = ["v61", "v62", "v63", "cr6"]
+jump_address = 0x82824AF4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8282D5F4
+registers = ["v60", "v61", "v62", "cr6"]
+jump_address = 0x8282D5F8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8285DFE0
+registers = ["v52", "v53", "v54", "cr6"]
+jump_address = 0x8285DFE4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82864DD0
+registers = ["v53", "v54", "v55", "cr6"]
+jump_address = 0x82864DD4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8286F0F8
+registers = ["v52", "v54", "v53", "cr6"]
+jump_address = 0x8286F0FC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8286F2B4
+registers = ["v40", "v42", "v41", "cr6"]
+jump_address = 0x8286F2B8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8286FA58
+registers = ["v50", "v52", "v51", "cr6"]
+jump_address = 0x8286FA5C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8286FCD4
+registers = ["v37", "v39", "v38", "cr6"]
+jump_address = 0x8286FCD8
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -2027,6 +4607,18 @@ registers = ["v40", "v45"]
 jump_address = 0x82877FEC
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x828783F0
+registers = ["v61", "v62", "v63", "cr6"]
+jump_address = 0x828783F4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82878440
+registers = ["v58", "v59", "v60", "cr6"]
+jump_address = 0x82878444
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x82878A48
 registers = ["v39", "v45"]
@@ -2037,6 +4629,24 @@ name = "PpcVnor_abb"
 address = 0x82878A4C
 registers = ["v38", "v43"]
 jump_address = 0x82878A50
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8287A75C
+registers = ["v61", "v62", "v63", "cr6"]
+jump_address = 0x8287A760
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8287C3F8
+registers = ["v60", "v61", "v62", "cr6"]
+jump_address = 0x8287C3FC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8289B87C
+registers = ["v34", "v36", "v35", "cr6"]
+jump_address = 0x8289B880
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -2061,6 +4671,30 @@ name = "PpcVnor_abb"
 address = 0x8289FD78
 registers = ["v37", "v40"]
 jump_address = 0x8289FD7C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x828A5114
+registers = ["v59", "v61", "v60", "cr6"]
+jump_address = 0x828A5118
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x828A6744
+registers = ["v58", "v59", "v60", "cr6"]
+jump_address = 0x828A6748
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x828A7040
+registers = ["v58", "v59", "v60", "cr6"]
+jump_address = 0x828A7044
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x828A7BB8
+registers = ["v59", "v60", "v61", "cr6"]
+jump_address = 0x828A7BBC
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -2099,10 +4733,94 @@ registers = ["v35", "v38"]
 jump_address = 0x828B53FC
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x828B5A44
+registers = ["v58", "v59", "v61", "cr6"]
+jump_address = 0x828B5A48
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x828B608C
+registers = ["v60", "v61", "v63", "cr6"]
+jump_address = 0x828B6090
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x828B60AC
+registers = ["v58", "v59", "v63", "cr6"]
+jump_address = 0x828B60B0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x828B66E4
+registers = ["v58", "v59", "v123", "cr6"]
+jump_address = 0x828B66E8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x828B67C4
+registers = ["v47", "v48", "v123", "cr6"]
+jump_address = 0x828B67C8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x828B68A0
+registers = ["v34", "v35", "v123", "cr6"]
+jump_address = 0x828B68A4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x828B73C0
+registers = ["v60", "v62", "v61", "cr6"]
+jump_address = 0x828B73C4
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x828B7C14
+registers = ["v37", "v39", "v38", "cr6"]
+jump_address = 0x828B7C18
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x828B9364
 registers = ["v54", "v62"]
 jump_address = 0x828B9368
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x828B9B74
+registers = ["v60", "v61", "v62", "cr6"]
+jump_address = 0x828B9B78
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x828BA11C
+registers = ["v37", "v38", "v39", "cr6"]
+jump_address = 0x828BA120
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x828BB804
+registers = ["v61", "v62", "v126", "cr6"]
+jump_address = 0x828BB808
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x828BB8AC
+registers = ["v58", "v59", "v126", "cr6"]
+jump_address = 0x828BB8B0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x828BC318
+registers = ["v57", "v58", "v59", "cr6"]
+jump_address = 0x828BC31C
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x828BC494
+registers = ["v56", "v57", "v58", "cr6"]
+jump_address = 0x828BC498
 
 [[midasm_hook]]
 name = "PpcVnor_abb"
@@ -2111,10 +4829,46 @@ registers = ["v38", "v41"]
 jump_address = 0x828BC570
 
 [[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x828BFCB8
+registers = ["v55", "v57", "v56", "cr6"]
+jump_address = 0x828BFCBC
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x828BFD10
+registers = ["v52", "v53", "v60", "cr6"]
+jump_address = 0x828BFD14
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x828BFD78
+registers = ["v45", "v46", "v60", "cr6"]
+jump_address = 0x828BFD7C
+
+[[midasm_hook]]
 name = "PpcVnor_abb"
 address = 0x828D44D4
 registers = ["v49", "v52"]
 jump_address = 0x828D44D8
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x828D4A40
+registers = ["v59", "v61", "v60", "cr6"]
+jump_address = 0x828D4A44
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x828DA594
+registers = ["v60", "v61", "v63", "cr6"]
+jump_address = 0x828DA598
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x828DA5A4
+registers = ["v57", "v58", "v63", "cr6"]
+jump_address = 0x828DA5A8
 
 [[midasm_hook]]
 name = "PpcVpkuwus"
@@ -2151,6 +4905,24 @@ name = "PpcVpkuhus"
 address = 0x828DEF90
 registers = ["v43", "v44", "v45"]
 jump_address = 0x828DEF94
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82919B6C
+registers = ["v60", "v61", "v62", "cr6"]
+jump_address = 0x82919B70
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x8291AEEC
+registers = ["v40", "v41", "v42", "cr6"]
+jump_address = 0x8291AEF0
+
+[[midasm_hook]]
+name = "PpcVcmpbfpRc"
+address = 0x82924DE0
+registers = ["v58", "v59", "v61", "cr6"]
+jump_address = 0x82924DE4
 
 [[midasm_hook]]
 name = "PpcVminuh"

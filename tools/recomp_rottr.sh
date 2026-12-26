@@ -12,7 +12,7 @@ if [ ! -d XenonRecomp ]; then
     git clone --recursive https://github.com/hedge-dev/XenonRecomp.git
     git -C XenonRecomp checkout -q "$XENON_COMMIT"
     git -C XenonRecomp submodule update --init --recursive
-    git -C XenonRecomp apply "$ROOT/patches/xenonrecomp-mw2.patch" "$ROOT/patches/xenonrecomp-rottr.patch"
+    git -C XenonRecomp apply "$ROOT/patches/xenonrecomp-mw2.patch"
 fi
 run() { docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$ROOT":/work -w /work xbox360-build:clang19 bash -c "$1"; }
 if [ "${1:-}" = check ]; then

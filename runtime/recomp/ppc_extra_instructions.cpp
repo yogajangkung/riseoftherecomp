@@ -534,6 +534,27 @@ void PpcVpkuwus(PPCVRegister& d, PPCVRegister& a, PPCVRegister& b)
     const simde__m128i limit = simde_mm_set1_epi32(0xFFFF);
     Store(d, simde_mm_packus_epi32(simde_mm_min_epu32(Load(b), limit), simde_mm_min_epu32(Load(a), limit)));
 }
+
+// vcmpbfp128. vD,vA,vB: bit 31 of a word unless a <= b, bit 30 unless a >= -b, both for a NaN; cr6's eq when
+// every word is inside. A denormal counts as nought, as the vector unit has it: made one here, since a hook
+// does not know how the host's flush mode stands.
+void PpcVcmpbfpRc(PPCVRegister& d, PPCVRegister& a, PPCVRegister& b, PPCCRRegister& cr6)
+{
+    const auto flushed = [](simde__m128i x) {
+        const simde__m128i exponent = simde_mm_and_si128(x, simde_mm_set1_epi32(0x7F800000));
+        return simde_mm_castsi128_ps(simde_mm_andnot_si128(simde_mm_cmpeq_epi32(exponent, simde_mm_setzero_si128()), x));
+    };
+    const simde__m128 value = flushed(Load(a)), bound = flushed(Load(b));
+    const simde__m128i above = simde_mm_andnot_si128(simde_mm_castps_si128(simde_mm_cmple_ps(value, bound)),
+                                                     simde_mm_set1_epi32(INT32_MIN));
+    const simde__m128i below = simde_mm_andnot_si128(
+        simde_mm_castps_si128(simde_mm_cmpge_ps(value, simde_mm_xor_ps(bound, simde_mm_set1_ps(-0.0f)))),
+        simde_mm_set1_epi32(0x40000000));
+    const simde__m128i result = simde_mm_or_si128(above, below);
+    Store(d, result);
+    cr6.lt = cr6.gt = cr6.so = 0;
+    cr6.eq = simde_mm_movemask_epi8(simde_mm_cmpeq_epi32(result, simde_mm_setzero_si128())) == 0xFFFF;
+}
 #endif
 #if defined(BO3_TITLE) || defined(ROTTR_TITLE)
 // Black Ops III (config/BO3.toml, config/BO3ZM.toml): the instructions above

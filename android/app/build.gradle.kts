@@ -986,6 +986,17 @@ val kitGames = mapOf(
         listOf("runtime/recomp/ppc_extra_instructions.cpp"),
         inTextTables = true,
     ),
+    // One executable, the disc's (config/ROTTR.toml).
+    "rottr" to KitGame(
+        "rottr/tu0",
+        listOf(
+            KitTitle("rottr", "default.xex", listOf("47e6476f6d393d86612e7af938979e9c706b54dc526d8422413711999d41e585"),
+                "ROTTR.toml", "rottr_switch_tables.toml", "ppc_rottr", listOf("MW3_TITLE=1", "ROTTR_TITLE=1"), versions = listOf(3)),
+        ),
+        // The instructions the configuration replaces by calls (CMakeLists.txt).
+        listOf("runtime/recomp/ppc_extra_instructions.cpp"),
+        inTextTables = true,
+    ),
     // Both titles are what title update 5 makes of the disc's executables
     // (docs/BO3-BRINGUP.md): the build takes those from the disc and the
     // update from the dlc folder. The hashes are the disc's, as

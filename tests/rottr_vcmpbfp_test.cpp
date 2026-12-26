@@ -1,29 +1,52 @@
-// The recompiler's vcmpbfp. (patches/xenonrecomp-rottr.patch): the two lines it writes, checked for
-// bounds, NaN and a negative bound. Needs ppc_rottr/ (tools/recomp_rottr.sh):
-//   clang++ -std=c++20 -msse4.1 -Ippc_rottr -IXenonRecomp/thirdparty/simde tests/rottr_vcmpbfp_test.cpp
-#include <cassert>
+// PpcVcmpbfpRc (runtime/recomp/ppc_extra_instructions.cpp) against the definition of vcmpbfp., word by word:
+// bounds, NaN, infinities, a negative bound, denormals, registers shared. Needs ppc_rottr/ (tools/recomp_rottr.sh):
+//   clang++ -std=c++20 -msse4.1 -DROTTR_TITLE=1 -Ippc_rottr -IXenonRecomp/thirdparty/simde \
+//       tests/rottr_vcmpbfp_test.cpp runtime/recomp/ppc_extra_instructions.cpp
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include "ppc_config.h"
 #include "ppc_context.h"
-static void run(PPCContext& ctx, const float (&a)[4], const float (&b)[4])
+
+extern "C" uint8_t* mw2_guest_base() { return nullptr; }
+void PpcVcmpbfpRc(PPCVRegister&, PPCVRegister&, PPCVRegister&, PPCCRRegister&);
+
+static uint32_t Wanted(uint32_t a, uint32_t b)
 {
-    std::memcpy(ctx.v58.f32, a, 16);
-    std::memcpy(ctx.v60.f32, b, 16);
-	simde_mm_store_si128((simde__m128i*)ctx.v57.u32, simde_mm_or_si128(simde_mm_andnot_si128(simde_mm_castps_si128(simde_mm_cmple_ps(simde_mm_load_ps(ctx.v58.f32), simde_mm_load_ps(ctx.v60.f32))), simde_mm_set1_epi32(INT32_MIN)), simde_mm_andnot_si128(simde_mm_castps_si128(simde_mm_cmpge_ps(simde_mm_load_ps(ctx.v58.f32), simde_mm_xor_ps(simde_mm_load_ps(ctx.v60.f32), simde_mm_set1_ps(-0.0f)))), simde_mm_set1_epi32(0x40000000))));
-	ctx.cr6.lt = 0; ctx.cr6.gt = 0; ctx.cr6.so = 0; ctx.cr6.eq = simde_mm_movemask_epi8(simde_mm_cmpeq_epi32(simde_mm_load_si128((simde__m128i*)ctx.v57.u32), simde_mm_setzero_si128())) == 0xFFFF;
+    const auto value = [](uint32_t bits) {
+        if (!(bits & 0x7F800000)) bits &= 0x80000000;    // the vector unit's denormal is nought
+        float f; std::memcpy(&f, &bits, 4); return f;
+    };
+    return (value(a) <= value(b) ? 0 : 0x80000000u) | (value(a) >= -value(b) ? 0 : 0x40000000u);
 }
+
 int main()
 {
-    PPCContext ctx{};
-    const float one[4] = {1, 1, 1, 1};
-    run(ctx, {0.5f, 2.0f, -2.0f, NAN}, one);
-    assert(ctx.v57.u32[0] == 0 && ctx.v57.u32[1] == 0x80000000u && ctx.v57.u32[2] == 0x40000000u && ctx.v57.u32[3] == 0xC0000000u);
-    assert(!ctx.cr6.eq && !ctx.cr6.lt && !ctx.cr6.gt);
-    run(ctx, {0, 1, -1, 0.5f}, one);
-    assert(ctx.cr6.eq && !ctx.cr6.lt && ctx.v57.u32[1] == 0 && ctx.v57.u32[2] == 0);
-    run(ctx, {0, 0, 0, 0}, {-1, -1, -1, -1});
-    assert(ctx.v57.u32[0] == 0xC0000000u && !ctx.cr6.eq && !ctx.cr6.lt);
-    std::puts("vcmpbfp: ok");
+    const uint32_t special[] = { 0, 0x80000000, 1, 0x80000001, 0x007FFFFF, 0x807FFFFF, 0x00800000, 0x80800000, 0x3F000000,
+                                 0x3F800000, 0xBF800000, 0x3F800001, 0x40000000, 0xC0000000, 0x7F7FFFFF, 0xFF7FFFFF,
+                                 0x7F800000, 0xFF800000, 0x7FC00000, 0xFFC00000 };
+    const int n = int(sizeof special / sizeof *special);
+    int checked = 0;
+    for (int i = 0; i < n * n; i++)
+    {
+        PPCVRegister a{}, b{}, d{};
+        PPCCRRegister cr6{};
+        cr6.lt = cr6.gt = 1;
+        bool inside = true;
+        for (int w = 0; w < 4; w++)
+        {
+            a.u32[w] = special[(i + w * 7) % n];
+            b.u32[w] = special[(i / n + w * 3) % n];
+            inside &= Wanted(a.u32[w], b.u32[w]) == 0;
+        }
+        const PPCVRegister given = a;
+        PpcVcmpbfpRc(d, a, b, cr6);
+        PpcVcmpbfpRc(a, a, b, cr6);                      // in place
+        for (int w = 0; w < 4; w++, checked++)
+            if (d.u32[w] != Wanted(given.u32[w], b.u32[w]) || a.u32[w] != d.u32[w])
+                return std::printf("%08X against %08X: %08X\n", given.u32[w], b.u32[w], d.u32[w]), 1;
+        if (bool(cr6.eq) != inside || cr6.lt || cr6.gt) return std::puts("cr6"), 1;
+    }
+    std::printf("vcmpbfp: %d words ok\n", checked);
 }

@@ -407,6 +407,12 @@ The other builds, whole, from the app's own report:
   S.S.D.D. on the Flip 2 from the image on its memory card.
 - Modern Warfare 3: its opening film (Thor), a System Link match on Seatown
   (Flip 2).
+- Rise of the Tomb Raider: **not yet built on a phone**. On a PC the recompiler
+  with the shared patch alone gives the recorded tree, `InTextTablesRottrTest`
+  gives the script's jump tables to the byte, and the game library built apart
+  makes the statement the app's kit and runtime expect. The two instructions
+  the recompiler has no case for are a function (`PpcVcmpbfpRc`) and a hook
+  (`runtime/rottr_unwind.cpp`), so the title needs no patch of its own.
 
 **The toolchain from its release.** With no toolchain installed, the app
 downloaded the release's own APK (CI's, signed with the release key) from a
