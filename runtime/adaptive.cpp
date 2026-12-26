@@ -62,6 +62,7 @@ namespace
         Clock::time_point first, began, last;
         uint64_t playNs = 0;
         uint32_t intervals = 0, frames = 0, sinceClock = 0;
+        double cyclesAt = 0, secondsAt = 0;     // the kernel's count of the Adreno's work
         uint64_t busyAtClock = 0, spentAt[report::kTimeCount]{};
         double busyAtFullNs = 0;
         uint32_t deepest = 0;
@@ -180,6 +181,21 @@ namespace
 #endif
     }
 
+    // Of the windows of play, as the kernel counts it; under g_lock.
+    double g_cycles = 0, g_cycleSeconds = 0, g_cycleFrames = 0;
+
+    // The Adreno's cycles and busy seconds so far, zeros where the kernel does not say.
+    void ChipWork(double& cycles, double& seconds)
+    {
+        cycles = seconds = 0;
+#ifdef MW2_ANDROID
+        android::perf::AdrenoWork work;
+        if (!android::perf::AdrenoWorked(work)) return;
+        cycles = work.cycles;
+        seconds = work.seconds;
+#endif
+    }
+
     double ClockShare()
     {
 #ifdef MW2_ANDROID
@@ -209,6 +225,10 @@ namespace
         if (gpus)
             length += std::snprintf(text + length, sizeof text - size_t(length), "; the graphics chip %.1f ms a frame",
                                     gpu / double(gpus));
+        if (g_cycleFrames > 0 && g_cycleSeconds > 0)
+            length += std::snprintf(text + length, sizeof text - size_t(length),
+                                    " (%.1f million cycles, at %.0f MHz)", g_cycles / g_cycleFrames / 1e6,
+                                    g_cycles / g_cycleSeconds / 1e6);
         if (renderers)
             length += std::snprintf(text + length, sizeof text - size_t(length), ", the renderer's thread %.1f ms",
                                     renderer / double(renderers));
@@ -241,6 +261,7 @@ void adaptive::Frame(bool world, const Scene& scene)
         w.started = true;
         w.first = w.began = w.last = now;
         w.busyAtClock = ChipBusy();
+        ChipWork(w.cyclesAt, w.secondsAt);
         w.underrunsAt = Underruns();
         for (size_t time = 0; time < report::kTimeCount; time++) w.spentAt[time] = report::SpentSoFar(report::Time(time));
         report::KeepTimes();
@@ -302,6 +323,12 @@ void adaptive::Frame(bool world, const Scene& scene)
         window.sceneWhole = !scene.dynamic || w.deepest == 0;
         window.sceneAtFloor = !scene.dynamic || scene.level + 1 >= scene.levels;
     }
+    const uint32_t frames = w.frames;
+    double cycles = 0, chipSeconds = 0;
+    ChipWork(cycles, chipSeconds);
+    const double cyclesTaken = cycles - w.cyclesAt, chipTook = chipSeconds - w.secondsAt;
+    w.cyclesAt = cycles;
+    w.secondsAt = chipSeconds;
     w.began = now;
     w.playNs = 0;
     w.intervals = w.frames = w.sinceClock = 0;
@@ -336,6 +363,12 @@ void adaptive::Frame(bool world, const Scene& scene)
         {
             g_playSeconds += seconds;
             g_frames += window.fps * seconds;
+            if (cyclesTaken > 0)
+            {
+                g_cycles += cyclesTaken;
+                g_cycleSeconds += chipTook;
+                g_cycleFrames += frames;
+            }
             if (target && window.fps < Governor::kMiss * double(target)) g_missedSeconds += seconds;
             const Late late = Governor::WhatWasLate(window, target);
             if (late == Late::Chip) g_chipSeconds += seconds;

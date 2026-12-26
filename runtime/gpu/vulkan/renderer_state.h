@@ -906,6 +906,9 @@ namespace vk::renderer::detail
             std::chrono::steady_clock::time_point startedAt{};
             uint32_t frames = 0, settle = 0, calm = 0;
             uint64_t framesAt[kLevels]{};
+            // MW2_SCENE_COOL_MHZ: the cycles a frame may take of the chip (0:
+            // no such bound), and the kernel's count at the window's start.
+            double coolCycles = 0, cyclesAt = 0;
         } scene;
 
         // So a frame is not overwritten while it is on screen.

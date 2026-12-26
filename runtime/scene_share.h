@@ -100,6 +100,20 @@ namespace scene_share
         return arm && !smallFrame ? 42 : 58;
     }
 
+    // How many steps the scene goes to keep a frame within `budget` cycles of
+    // the graphics chip (MW2_SCENE_COOL_MHZ): above 0 down, -1 when the step
+    // above would fit, 0 to stay. At least half of a frame is not the scene's
+    // pixels (on an Adreno 830, Rise of the Tomb Raider's climb takes 17.7
+    // million at the whole scene and 12.8 at 58%), so the step above is
+    // judged with half of it.
+    inline int Cool(double cycles, double budget, uint32_t level)
+    {
+        if (cycles > budget) return cycles > 1.12 * budget ? 2 : 1;
+        if (!level) return 0;
+        const double grown = double(kShares[level - 1]) * kShares[level - 1] / (double(kShares[level]) * kShares[level]);
+        return cycles * (0.5 + 0.5 * grown) < 0.95 * budget ? -1 : 0;
+    }
+
     // `floor`: the smallest share the scene steps down to (MW2_SCENE_FLOOR,
     // or what the chip gives it); `ceiling`: the most it is drawn at, 0 for
     // none (MW2_SCENE_CEILING). A ceiling below the floor takes the floor

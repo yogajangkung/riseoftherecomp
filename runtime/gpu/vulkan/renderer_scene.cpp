@@ -76,6 +76,21 @@ namespace vk::renderer::detail
             return 1e9 / (rate > 0 ? rate : double(frame_rate::kConsole));
         }
 
+        // The kernel's count of the chip's cycles, 0 where it does not say;
+        // `most` is the fastest clock it may run at now, in Hz.
+        double Cycles(double* most = nullptr)
+        {
+#ifdef MW2_ANDROID
+            android::perf::AdrenoWork work;
+            if (android::perf::AdrenoWorked(work))
+            {
+                if (most) *most = work.most;
+                return work.cycles;
+            }
+#endif
+            return 0;
+        }
+
         double Pixels(uint32_t level)
         {
             const float share = scene_share::kShares[level];
@@ -158,6 +173,17 @@ namespace vk::renderer::detail
             scene.stepping = false;
             Draw(level);
         }
+        // MW2_SCENE_COOL_MHZ=<MHz>: the scene is drawn smaller, down to its
+        // usual floor, before a frame takes more than nine tenths of its time
+        // at that clock. The chip's governor raises the clock for a frame that
+        // would be late, so the time alone never says the chip runs hot.
+        const uint64_t cool = env::Number("MW2_SCENE_COOL_MHZ", T_SCENE_BY_LIGHT ? 400 : 0);
+        if (cool && scene.stepping && Cycles() > 0)
+        {
+            scene.coolCycles = double(cool) * 1e6 * 0.9 * FrameNanoseconds() / 1e9;
+            LOGI("renderer: the scene is also drawn smaller where a frame takes over %.1f million cycles of the"
+                 " graphics chip (MW2_SCENE_COOL_MHZ=%u; 0 leaves it out)", scene.coolCycles / 1e6, unsigned(cool));
+        }
         const uint32_t last = scene.levels - 1;
         LOGI("renderer: the %ux%u scene is drawn smaller while the graphics chip is late, down to %ux%u%s;"
              " MW2_SCENE_DYNAMIC=0 keeps its size",
@@ -198,6 +224,7 @@ namespace vk::renderer::detail
             if (!--scene.settle)
             {
                 scene.busyAt = vk::gpu_time::Busy();
+                if (scene.coolCycles > 0) scene.cyclesAt = Cycles();
                 scene.startedAt = std::chrono::steady_clock::now();
                 scene.frames = 0;
             }
@@ -250,6 +277,26 @@ namespace vk::renderer::detail
             scene.calm = 0;
             return;
         }
+        int cool = -1;
+        if (scene.coolCycles > 0)
+        {
+            double most = 0;
+            const double cycles = Cycles(&most), frame = (cycles - scene.cyclesAt) / double(kWindow);
+            scene.cyclesAt = cycles;
+            cool = scene_share::Cool(frame, scene.coolCycles, scene.level);
+            const uint32_t floor = std::min(scene.levels, scene.usualLevels) - 1;
+            if (cool > 0 && scene.level < floor)
+            {
+                Draw(std::min(floor, scene.level + uint32_t(cool)));
+                scene.settle = kSettle;
+                scene.calm = 0;
+                return;
+            }
+            // The governor lowers the clock until the frame's time is nearly
+            // full again, so that time says nothing of room; the cycles at
+            // the fastest clock allowed do.
+            if (most > 0) atFull = frame * 1e9 / most;
+        }
         // Nothing above the step the run starts at.
         if (scene.level <= scene.top) return;
         // The step above, were everything the frame takes its pixels: at
@@ -262,7 +309,7 @@ namespace vk::renderer::detail
         // the whole scene.
         const double room = chipFull ? given : std::max(given, wall / double(kWindow));
         const double above = atFull * (0.5 + 0.5 * Pixels(scene.level - 1) / Pixels(scene.level));
-        scene.calm = above < 0.82 * room ? scene.calm + 1 : 0;
+        scene.calm = cool < 0 && above < 0.82 * room ? scene.calm + 1 : 0;
         if (scene.calm >= kCalm)
         {
             Draw(scene.level - 1);

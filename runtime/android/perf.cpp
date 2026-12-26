@@ -313,6 +313,39 @@ double android::perf::AdrenoClockShare()
     return now > 0 && now < most ? now / most : 1.0;
 }
 
+bool android::perf::AdrenoWorked(AdrenoWork& work)
+{
+    // The clocks, fastest first, and microseconds at each in the same order.
+    static const std::vector<double> clocks = [] {
+        std::vector<double> all;
+        if (FILE* file = std::fopen("/sys/class/kgsl/kgsl-3d0/gpu_available_frequencies", "r"))
+        {
+            for (double hz; std::fscanf(file, "%lf", &hz) == 1;) all.push_back(hz);
+            std::fclose(file);
+        }
+        return all;
+    }();
+    if (clocks.empty()) return false;
+    FILE* file = std::fopen("/sys/class/kgsl/kgsl-3d0/gpu_clock_stats", "r");
+    if (!file) return false;
+    work = {};
+    size_t read = 0;
+    for (double us; read < clocks.size() && std::fscanf(file, "%lf", &us) == 1; read++)
+    {
+        work.cycles += us * 1e-6 * clocks[read];
+        work.seconds += us * 1e-6;
+    }
+    std::fclose(file);
+    work.most = clocks.front();
+    if (FILE* cap = std::fopen("/sys/class/kgsl/kgsl-3d0/max_clock_mhz", "r"))
+    {
+        double mhz = 0;
+        if (std::fscanf(cap, "%lf", &mhz) == 1 && mhz > 0) work.most = mhz * 1e6;
+        std::fclose(cap);
+    }
+    return read == clocks.size();
+}
+
 // The instant-boot shader budget, sized for this device. A weak phone keeps
 // the conservative default (15 pipelines / 250 ms: sub-2-second boot); a
 // strong one compiles more up front and finishes warming sooner. Overridable

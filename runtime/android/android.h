@@ -339,6 +339,15 @@ namespace android::perf
     // so a frame's time on the chip is that much longer than it need be.
     // 1 where the kernel does not say.
     double AdrenoClockShare();
+    // What the Adreno has done since the phone started, for every program on
+    // it, by the kernel's own count of its busy time at each clock. False
+    // where the kernel does not say.
+    struct AdrenoWork
+    {
+        double cycles = 0, seconds = 0;
+        double most = 0;    // Hz: the fastest it may run now, less when the phone is hot
+    };
+    bool AdrenoWorked(AdrenoWork& work);
 }
 
 #endif  // MW2_ANDROID

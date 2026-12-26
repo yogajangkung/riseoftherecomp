@@ -4,6 +4,7 @@
 // a Mali (docs/switches.md). The renderer's stepper reads the same table.
 #include "scene_share.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
 
@@ -146,6 +147,30 @@ int main()
         // Never empty.
         same(rows(0, 0), 0, 1, "an empty rectangle");
         same(scene_share::PartSpan(5, 1, 600, 210, 0.35f, scene_share::kTileRows), 1, 3, "one row at 35%");
+    }
+
+    // The cycles a frame may take (MW2_SCENE_COOL_MHZ), 12 million: 400 MHz for nine tenths of a thirtieth.
+    {
+        const auto settle = [](double whole, double fixed, uint32_t level) {
+            uint32_t moves = 0;
+            for (int window = 0; window < 100; window++)
+            {
+                const double share = scene_share::kShares[level];
+                const int step = scene_share::Cool(fixed + (whole - fixed) * share * share, 12e6, level);
+                const uint32_t to = step < 0 ? level - 1 : std::min(scene_share::kUsualLevels - 1, level + uint32_t(step));
+                if (to != level) moves++;
+                level = to;
+            }
+            Check(moves <= scene_share::kUsualLevels, "the scene settles, " + std::to_string(moves) + " moves");
+            return scene_share::Percent(level);
+        };
+        // The climb as the Adreno 830 was measured: 17.67 million whole, 12.8 at 58%, still over: the floor.
+        Check(settle(17.67e6, 10.33e6, 0) == 58, "the climb is drawn at the floor");
+        Check(settle(9e6, 5e6, 0) == 100, "a light scene stays whole");
+        Check(settle(9e6, 5e6, 6) == 100, "a light scene comes back up from the floor");
+        const uint32_t between = settle(13.5e6, 7e6, 0);
+        Check(between < 100 && between > 58, "one between the two stops between them");
+        Check(settle(13.5e6, 7e6, 6) <= between, "and from below it goes no higher");
     }
 
     if (g_failures) std::printf("%d failures\n", g_failures);
