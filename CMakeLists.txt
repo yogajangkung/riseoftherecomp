@@ -1,6 +1,11 @@
 cmake_minimum_required(VERSION 3.20)
 project(mw2recomp CXX)
 
+# The library names its sources from the repository's root, not from the folder of whoever built it.
+if(NOT MSVC)
+    add_compile_options("-ffile-prefix-map=${CMAKE_SOURCE_DIR}/=")
+endif()
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
