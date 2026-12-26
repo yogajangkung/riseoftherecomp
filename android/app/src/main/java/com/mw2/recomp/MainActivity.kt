@@ -1133,7 +1133,9 @@ class MainActivity : AppCompatActivity() {
         // a multiplayer install. SP accepts either, preferring lean.
         // (TU6 installs from the same disc; the update applies after.)
         val isMp = Title.MULTIPLAYER.carried
-        val candidateIsos = if (Title.isMw3) {
+        val candidateIsos = if (Title.isRottr) {
+            emptyList()     // whatever the search below finds
+        } else if (Title.isMw3) {
             listOf(
                 File("/sdcard/Download/mw3.iso"),
                 File("/sdcard/Download/Call of Duty - Modern Warfare 3.iso"),
@@ -1267,7 +1269,7 @@ class MainActivity : AppCompatActivity() {
         // Spec Ops / multiplayer); the touch controls and the first controller
         // are both player one. Warn once: two viewports cost frames and heat.
         // A level of a map pack is started for one player (Dlc.levels).
-        if (level.isEmpty() && !prefs.seenPadWarning && physicalPadCount() >= 2) {
+        if (!Title.isRottr && level.isEmpty() && !prefs.seenPadWarning && physicalPadCount() >= 2) {
             showSplitscreenWarning(title, launchData)
             return
         }

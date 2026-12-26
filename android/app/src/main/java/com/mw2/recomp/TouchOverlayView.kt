@@ -8,6 +8,7 @@ import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.os.Build
 import android.os.SystemClock
 import android.util.AttributeSet
 import android.util.Log
@@ -40,6 +41,7 @@ class TouchOverlayView @JvmOverloads constructor(
         set(value) {
             field = value
             releaseEverything()
+            fitLayout()
             invalidate()
         }
 
@@ -198,6 +200,33 @@ class TouchOverlayView @JvmOverloads constructor(
         isFocusable = false
         isClickable = false
         setWillNotDraw(false)
+    }
+
+    /** The controls arranged for the window as it is now: another phone, a fold opened, the screen's resolution changed. */
+    private fun fitLayout() {
+        if (!Title.isRottr || width <= 0 || height <= 0) return
+        val cutout = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) rootWindowInsets?.displayCutout else null
+        val dp = resources.displayMetrics.density
+        layout.fit(
+            ControlScreen(width / dp, height / dp, (cutout?.let { safeSide(it, true) } ?: 0) / dp, (cutout?.let { safeSide(it, false) } ?: 0) / dp),
+        )
+    }
+
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.P)
+    private fun safeSide(cutout: android.view.DisplayCutout, left: Boolean): Int = if (left) cutout.safeInsetLeft else cutout.safeInsetRight
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        releaseEverything()
+        fitLayout()
+    }
+
+    override fun onApplyWindowInsets(insets: android.view.WindowInsets): android.view.WindowInsets {
+        post {
+            fitLayout()
+            invalidate()
+        }
+        return super.onApplyWindowInsets(insets)
     }
 
     // ---- geometry ----------------------------------------------------------
@@ -896,12 +925,12 @@ class TouchOverlayView @JvmOverloads constructor(
             stroke.strokeWidth = max(1.5f, r * 0.05f)
             canvas.drawCircle(cx, cy, r - stroke.strokeWidth * 0.5f, stroke)
 
-            val tag = if (id == "l3") "LS" else "RS"
-            val sub = if (id == "l3") "RUN" else "MELEE"
+            val tag = if (Title.isRottr) element.label else if (id == "l3") "LS" else "RS"
+            val sub = if (Title.isRottr) "" else if (id == "l3") "RUN" else "MELEE"
 
             text.textSize = r * 0.50f
             text.color = legendColor(255, faded)
-            canvas.drawText(tag, cx, cy - r * 0.06f, text)
+            canvas.drawText(tag, cx, if (sub.isEmpty()) cy - (text.descent() + text.ascent()) * 0.5f else cy - r * 0.06f, text)
 
             subText.textSize = r * 0.25f
             subText.color = legendColor(210, faded, 148, 163, 184)

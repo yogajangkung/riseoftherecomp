@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The texts of the shared launcher that name other games or the separate tools package, as this app has them. -->
+<resources>
+    <string name="mods_detail_phone">—</string>
+    <string name="tu6_detail_phone">—</string>
+    <string name="other_name_campaign">—</string>
+    <string name="other_name_multiplayer">—</string>
+    <string name="pack_levels_detail">—</string>
+    <string name="splitscreen_warning">—</string>
+    <string name="build_online_done">—</string>
+    <string name="build_done_explained">게임 코드 빌드가 끝나 준비됐어요. 이제 런처에서 게임을 시작할 수 있어요.</string>
+    <string name="game_mw2">—</string>
+    <string name="game_mw3">—</string>
+    <string name="game_cod4">—</string>
+    <string name="game_aw">—</string>
+    <string name="setup_done_sentence">게임이 설치됐어요. .iso 파일은 지금 위치에 그대로 두세요. 게임이 이 파일로 실행돼요.</string>
+    <string name="setup_done_sentence_two">게임이 설치됐어요. .iso 파일 두 개는 지금 위치에 그대로 두세요. 게임이 이 파일들로 실행돼요.</string>
+    <string name="mods_skip_plugin">—</string>
+</resources>

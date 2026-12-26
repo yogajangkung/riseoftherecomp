@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The texts of the shared launcher that name other games or the separate tools package, as this app has them. -->
+<resources>
+    <string name="mods_detail_phone">—</string>
+    <string name="tu6_detail_phone">—</string>
+    <string name="other_name_campaign">—</string>
+    <string name="other_name_multiplayer">—</string>
+    <string name="build_online_done">—</string>
+    <string name="build_done_explained">El código del juego está compilado y listo: el juego se inicia desde el launcher.</string>
+    <string name="game_mw2">—</string>
+    <string name="game_mw3">—</string>
+    <string name="game_cod4">—</string>
+    <string name="game_aw">—</string>
+    <string name="setup_done_sentence">El juego está instalado. Deja tu archivo .iso donde está: el juego se ejecuta desde él.</string>
+    <string name="setup_done_sentence_two">El juego está instalado. Deja tus dos archivos .iso donde están: el juego se ejecuta desde ellos.</string>
+    <string name="mods_skip_plugin">—</string>
+</resources>

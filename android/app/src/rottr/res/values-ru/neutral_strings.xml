@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The texts of the shared launcher that name other games or the separate tools package, as this app has them. -->
+<resources>
+    <string name="mods_detail_phone">—</string>
+    <string name="tu6_detail_phone">—</string>
+    <string name="other_name_campaign">—</string>
+    <string name="other_name_multiplayer">—</string>
+    <string name="dlc_packs_ready_levels">—</string>
+    <string name="pack_levels_detail">—</string>
+    <string name="splitscreen_warning">—</string>
+    <string name="build_online_done">—</string>
+    <string name="build_done_explained">Код игры собран и готов: игра запускается из лаунчера.</string>
+    <string name="game_mw2">—</string>
+    <string name="game_mw3">—</string>
+    <string name="game_cod4">—</string>
+    <string name="game_aw">—</string>
+    <string name="setup_done_sentence">Игра установлена. Не перемещайте файл .iso: игра запускается из него.</string>
+    <string name="setup_done_sentence_two">Игра установлена. Не перемещайте оба файла .iso: игра запускается из них.</string>
+    <string name="mods_skip_plugin">—</string>
+</resources>

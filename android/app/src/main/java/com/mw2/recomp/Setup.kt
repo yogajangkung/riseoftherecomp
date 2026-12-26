@@ -148,7 +148,7 @@ object Setup {
      * of a disc that is not this app's: "This is Modern Warfare 3. This app
      * is for Modern Warfare 2."
      */
-    fun gameName(context: Context, title: Long? = Title.titleId): String? = when (title) {
+    fun gameName(context: Context, title: Long? = Title.titleId): String? = when (title.takeIf { !Title.isRottr || it == Title.titleId }) {
         0x41560817L -> R.string.game_mw2
         0x415608CBL -> R.string.game_mw3
         0x415607E6L -> R.string.game_cod4

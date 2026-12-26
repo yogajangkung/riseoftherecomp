@@ -331,7 +331,7 @@ MW2_NATIVE(jboolean, nativeInit)(JNIEnv* env, jobject, jstring filesDir, jstring
     // The running title's own name (title.h), as the launcher's log and the
     // game's both open with it.
     LOGI("--- %s on Android ---", MW2_TITLE_NAME);
-#ifdef MW2_VERSION_TU0
+#if defined(MW2_VERSION_TU0) || defined(ROTTR_TITLE)
     LOGI("android: disc version (TU0)");
 #else
     LOGI("android: title update 6 (TU6)");

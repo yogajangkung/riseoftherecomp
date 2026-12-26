@@ -18,14 +18,17 @@ object About {
         val page = Uri.parse(repoUrl(BuildConfig.UPDATE_REPO))
         AlertDialog.Builder(activity)
             .setTitle(R.string.about_title)
-            .setMessage(activity.getString(R.string.disclaimer) + "\n\n" + activity.getString(R.string.star_ask))
-            .setPositiveButton(R.string.about_open_github) { _, _ ->
+            .setMessage(
+                activity.getString(R.string.disclaimer) +
+                    if (Title.isRottr && BuildConfig.UPDATE_REPO.isEmpty()) "" else "\n\n" + activity.getString(R.string.star_ask),
+            )
+            .apply { if (!Title.isRottr || BuildConfig.UPDATE_REPO.isNotEmpty()) setPositiveButton(R.string.about_open_github) { _, _ ->
                 try {
                     activity.startActivity(Intent(Intent.ACTION_VIEW, page))
                 } catch (_: Exception) {
                     // No browser on this device: nothing to open the page in.
                 }
-            }
+            } }
             .apply { if (!Title.isRottr) setNeutralButton(R.string.entry_discord) { _, _ -> Discord.open(activity) } }
             .setNegativeButton(R.string.close, null)
             .show()

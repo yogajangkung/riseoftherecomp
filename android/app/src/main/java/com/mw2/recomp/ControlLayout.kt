@@ -4,6 +4,7 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import kotlin.math.abs
 
 /** What a control does when it is touched. */
 enum class ControlKind {
@@ -55,6 +56,9 @@ data class ControlElement(
     val adjustable: Boolean get() = kind != ControlKind.LOOK
 }
 
+/** The window the controls stand in, in dp, and how much of its left and right the camera's cutout takes. */
+data class ControlScreen(val width: Float, val height: Float, val left: Float = 0f, val right: Float = 0f)
+
 /**
  * The whole on-screen pad: what it is, where it came from, and how it is
  * kept. Saved as json in the app's own folder, so a layout survives an
@@ -63,16 +67,46 @@ data class ControlElement(
  */
 class ControlLayout private constructor(val elements: MutableList<ControlElement>) {
 
+    /** The screen the controls were last arranged for (Rise of the Tomb Raider's: [arranged]), or null. */
+    private var screen: ControlScreen? = null
+    /** The player moved or resized something: the places are theirs, and a change of screen leaves them. */
+    private var custom = false
+
     fun find(id: String): ControlElement? = elements.firstOrNull { it.id == id }
 
+    /** What a reset goes back to: arranged for this screen where one is known. */
+    private fun fresh(): ControlLayout = screen?.let { arranged(it) } ?: defaults()
+
+    /** Puts every control where [screen] wants it, unless the player has placed them; what they show and do is kept. */
+    fun fit(screen: ControlScreen) {
+        if (this.screen == screen) return
+        if (this.screen != null) custom = moved()
+        this.screen = screen
+        if (custom) return
+        for (place in arranged(screen).elements) find(place.id)?.let {
+            it.xFrac = place.xFrac
+            it.yFrac = place.yFrac
+            it.sizeDp = place.sizeDp
+        }
+    }
+
+    /** Whether a place or a size is not the arrangement's. */
+    private fun moved(): Boolean {
+        val arranged = screen?.let { arranged(it) } ?: return custom
+        return elements.any { element ->
+            val place = arranged.find(element.id) ?: return@any false
+            abs(place.xFrac - element.xFrac) > 0.002f || abs(place.yFrac - element.yFrac) > 0.002f || abs(place.sizeDp - element.sizeDp) > 0.5f
+        }
+    }
+
     fun resetAll() {
-        val fresh = defaults()
+        val fresh = fresh()
         elements.clear()
         elements.addAll(fresh.elements)
     }
 
     fun reset(id: String) {
-        val fresh = defaults().find(id) ?: return
+        val fresh = fresh().find(id) ?: return
         val index = elements.indexOfFirst { it.id == id }
         if (index >= 0) elements[index] = fresh
     }
@@ -92,6 +126,7 @@ class ControlLayout private constructor(val elements: MutableList<ControlElement
         }
         val root = JSONObject()
         root.put("version", FORMAT_VERSION)
+        root.put("custom", moved())
         root.put("elements", array)
         return root.toString(2)
     }
@@ -116,14 +151,14 @@ class ControlLayout private constructor(val elements: MutableList<ControlElement
 
     companion object {
         private const val FILE_NAME = "controls.json"
-        private const val FORMAT_VERSION = 3
+        private const val FORMAT_VERSION = 4
 
         /** The sizes the editor lets a button, a stick or the D-pad have. */
         const val MIN_SIZE_DP = 36f
         const val MAX_SIZE_DP = 200f
 
         fun load(context: Context): ControlLayout {
-            val layout = defaults()
+            val layout = if (Title.isRottr) arranged(TYPICAL) else defaults()
             val file = File(context.filesDir, FILE_NAME)
             if (!file.exists()) return layout
             try {
@@ -134,6 +169,9 @@ class ControlLayout private constructor(val elements: MutableList<ControlElement
                     try { file.delete() } catch (_: Throwable) {}
                     return layout
                 }
+                // Places from before the controls were arranged for the screen are not the player's to keep.
+                val places = !Title.isRottr || (version >= 4 && root.optBoolean("custom"))
+                layout.custom = Title.isRottr && places
                 val array = root.optJSONArray("elements") ?: return layout
                 for (i in 0 until array.length()) {
                     val item = array.optJSONObject(i) ?: continue
@@ -141,15 +179,17 @@ class ControlLayout private constructor(val elements: MutableList<ControlElement
                     // in a later version is ignored rather than resurrected,
                     // and a new one keeps its default.
                     val element = layout.find(item.optString("id")) ?: continue
-                    element.xFrac = item.optDouble("x", element.xFrac.toDouble())
-                        .toFloat().coerceIn(0.02f, 0.98f)
-                    element.yFrac = item.optDouble("y", element.yFrac.toDouble())
-                        .toFloat().coerceIn(0.02f, 0.98f)
-                    element.sizeDp = item.optDouble("size", element.sizeDp.toDouble())
-                        .toFloat().coerceIn(32f, 900f)
+                    if (places) {
+                        element.xFrac = item.optDouble("x", element.xFrac.toDouble())
+                            .toFloat().coerceIn(0.02f, 0.98f)
+                        element.yFrac = item.optDouble("y", element.yFrac.toDouble())
+                            .toFloat().coerceIn(0.02f, 0.98f)
+                        element.sizeDp = item.optDouble("size", element.sizeDp.toDouble())
+                            .toFloat().coerceIn(32f, 900f)
+                    }
                     element.alpha = item.optDouble("alpha", element.alpha.toDouble())
                         .toFloat().coerceIn(0.05f, 1f)
-                    element.visible = item.optBoolean("visible", element.visible)
+                    if (version >= 4 || !Title.isRottr) element.visible = item.optBoolean("visible", element.visible)
                     element.toggle = item.optBoolean("toggle", element.toggle)
                 }
                 // A layout from before the look area turned the view by an
@@ -157,10 +197,60 @@ class ControlLayout private constructor(val elements: MutableList<ControlElement
                 // right stick it was saved with: that stick was there
                 // because every layout began with it, in the middle of the
                 // look area. It can be shown again in the editor.
-                if (version < FORMAT_VERSION) layout.find("right_stick")?.visible = false
+                if (version < 3 && !Title.isRottr) layout.find("right_stick")?.visible = false
             } catch (_: Throwable) {
-                return defaults()
+                return if (Title.isRottr) arranged(TYPICAL) else defaults()
             }
+            return layout
+        }
+
+        /** Until the view has a size: a 20:9 phone. */
+        private val TYPICAL = ControlScreen(832f, 384f)
+
+        /**
+         * Rise of the Tomb Raider's controls: both sticks under the thumbs,
+         * the face buttons above the right one, the triggers over each side.
+         * Every place is a distance from an edge or a corner, in units that
+         * grow with the screen's own height (a unit is 1 dp on a screen
+         * 384 dp high), so a wide phone gets more free middle and not a
+         * stretched pad, and a tablet or an open fold has the whole pad at
+         * the thumbs and not half of it at the top. The side with the
+         * camera's cutout starts after it.
+         */
+        fun arranged(screen: ControlScreen): ControlLayout {
+            val unit = minOf(screen.height / 384f, (screen.width - screen.left - screen.right) / 640f, 1.35f)
+            val layout = defaults()
+            fun put(id: String, x: Float, y: Float, size: Float, label: String? = null) {
+                val index = layout.elements.indexOfFirst { it.id == id }
+                val old = layout.elements[index]
+                layout.elements[index] = old.copy(
+                    label = label ?: old.label, xFrac = x / screen.width, yFrac = y / screen.height, sizeDp = size * unit, visible = id != "talk",
+                )
+            }
+            fun left(units: Float) = screen.left + units * unit
+            fun right(units: Float) = screen.width - screen.right - units * unit
+            fun up(units: Float) = screen.height - units * unit
+            // From the bottom, as the thumbs are; 384 units is a phone's top edge.
+            val shoulders = 332f
+            put("lt", left(52f), up(shoulders), 74f)
+            put("lb", left(132f), up(shoulders + 8f), 54f)
+            put("rt", right(52f), up(shoulders), 74f)
+            put("rb", right(132f), up(shoulders + 8f), 54f)
+            put("dpad", left(84f), up(234f), 104f)
+            put("stick", left(98f), up(94f), 138f)
+            put("l3", left(202f), up(40f), 46f, "L3")
+            put("right_stick", right(222f), up(84f), 124f)
+            put("r3", right(126f), up(36f), 46f, "R3")
+            put("a", right(84f), up(112f), 56f)
+            put("b", right(38f), up(160f), 56f)
+            put("x", right(130f), up(160f), 56f)
+            put("y", right(84f), up(208f), 56f)
+            val middle = (screen.left + screen.width - screen.right) / 2f
+            val top = 28f * unit
+            put("back", middle - 46f * unit, top, 42f)
+            put("talk", middle, top, 42f)
+            put("start", middle + 46f * unit, top, 42f)
+            layout.screen = screen
             return layout
         }
 

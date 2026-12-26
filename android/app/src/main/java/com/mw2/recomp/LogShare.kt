@@ -42,6 +42,7 @@ object LogShare {
         Title.isCod4 -> "cod4" to "CoD4 (Call of Duty 4)"
         Title.isWaw -> "waw" to "WaW (World at War)"
         Title.isBo1 -> "bo1" to "BO1 (Black Ops)"
+        Title.isRottr -> "rottr" to "Rise of the Tomb Raider"
         Title.isMw3 -> "mw3" to "MW3 (Modern Warfare 3)"
         else -> "mw2" to "MW2 (Modern Warfare 2)"
     }
