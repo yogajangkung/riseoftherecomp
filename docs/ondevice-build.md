@@ -407,6 +407,9 @@ The other builds, whole, from the app's own report:
   S.S.D.D. on the Flip 2 from the image on its memory card.
 - Modern Warfare 3: its opening film (Thor), a System Link match on Seatown
   (Flip 2).
+- Rise of the Tomb Raider carries the toolchain inside its own APK
+  (`MW2_TOOLCHAIN_APK` names the published package, checked against
+  `setup/toolchain.json`): nothing is downloaded and Android asks nothing.
 - Rise of the Tomb Raider: **not yet built on a phone**. On a PC the recompiler
   with the shared patch alone gives the recorded tree, `InTextTablesRottrTest`
   gives the script's jump tables to the byte, and the game library built apart

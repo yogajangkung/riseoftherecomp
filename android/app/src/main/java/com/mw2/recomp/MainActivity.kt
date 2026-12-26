@@ -202,6 +202,11 @@ class MainActivity : AppCompatActivity() {
                 openSetup()
                 return@setOnClickListener
             }
+            // Installed, and its game code still to be made on this device.
+            if (needsBuild()) {
+                startActivity(Intent(this, BuildActivity::class.java))
+                return@setOnClickListener
+            }
             showDetail(getString(R.string.play), playDetail())
             detailIsPlay = true
             launch(firstTitle)
@@ -841,7 +846,7 @@ class MainActivity : AppCompatActivity() {
             val building = GameBuildService.State(this@MainActivity).wanted
             if (building) {
                 ToolchainInstall.ask(this@MainActivity)
-                if (Setup.guided) showSetup(Setup.step(this@MainActivity))
+                if (Setup.guided || needsBuild()) showSetup(Setup.step(this@MainActivity))
             } else if (sawBuilding) {
                 refresh()
             }
@@ -855,6 +860,10 @@ class MainActivity : AppCompatActivity() {
         setupOpened = true
         setup.launch(Intent(this, SetupActivity::class.java))
     }
+
+    /** An app of one title without the guided setup: its files are here and its game code is not, or is another version's. */
+    private fun needsBuild(): Boolean =
+        !Setup.guided && firstTitle.installed(prefs.gameDirectory) && !Setup.codeReady(this) && GameBuild.offered(this)
 
     /** The large button's two lines: what it does, and under it, smaller, what that is. */
     private fun largeButton(first: String, second: String) {
@@ -881,6 +890,7 @@ class MainActivity : AppCompatActivity() {
             updating -> largeButton(getString(R.string.setup_button_update), getString(R.string.setup_button_update_hint))
             // Nothing done yet: a first start.
             step == Setup.Step.DISC && lost == null -> largeButton(getString(R.string.setup_button_start), getString(R.string.setup_button_start_hint))
+            !Setup.guided -> largeButton(getString(R.string.setup_build_begin), getString(R.string.setup_button_update_hint))
             else -> largeButton(getString(R.string.setup_button_continue), stepLine)
         }
         status.text = when {
@@ -1068,6 +1078,10 @@ class MainActivity : AppCompatActivity() {
             !installed -> getString(R.string.status_setup_disc)
             lost != null -> getString(R.string.status_disc_lost, DiscImage.label(this, lost).substringAfterLast('/'))
             else -> getString(R.string.status_ready_one)
+        }
+        if (lost == null && needsBuild()) {
+            showSetup(Setup.Step.BUILD)
+            return false
         }
         return installed && lost == null
     }

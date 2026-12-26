@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="build_hint">The game code is made from your own copy of the game, here on this device. Everything it needs is in this app: nothing is downloaded. Keep about 2 GB free, connect a charger, and leave the device somewhere cool. You can use other apps meanwhile, and an interrupted build carries on from where it was.</string>
+    <string name="setup_button_update_hint">Once, a few minutes. Your saves are kept.</string>
+</resources>

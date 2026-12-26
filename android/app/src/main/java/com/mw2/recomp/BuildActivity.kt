@@ -246,7 +246,8 @@ class BuildActivity : AppCompatActivity() {
                 },
             ),
         )
-        lines.add(
+        // Tools inside the app are no step of the player's.
+        if (toolchain?.bundled != true) lines.add(
             when {
                 toolchain != null -> getString(R.string.build_have_toolchain, toolchain.version)
                 ToolchainInstall.confirmation != null -> getString(R.string.build_toolchain_asked)

@@ -1,3 +1,4 @@
+import java.util.zip.ZipFile
 import java.security.MessageDigest
 
 plugins {
@@ -106,6 +107,12 @@ fun com.android.build.api.dsl.VariantDimension.names(short: String, title: Strin
 val mw2DriverAssets = layout.buildDirectory.dir("mw2-driver-assets").get().asFile
 // Where every app's copy of the driver catalog is put (driverCatalogAssets,
 // at the end of this file).
+// The toolchain inside the app: the published package's programs and data
+// (setup/toolchain.json), taken from the file MW2_TOOLCHAIN_APK names, so the
+// player downloads and installs nothing for the build. Without it the app
+// downloads the package.
+val bundledToolchain = layout.buildDirectory.dir("bundled-toolchain").get().asFile
+val bundledToolchainFrom = setting("MW2_TOOLCHAIN_APK")?.let { file(it) }
 val driverCatalogAssets = layout.buildDirectory.dir("driver-catalog-assets").get().asFile
 
 // The graphics driver the apps bundle and what loads it, both fetched by
@@ -707,6 +714,10 @@ android {
         // src/mw3/assets (the camouflage packs are MW3's): a copy of the
         // drivers folder alone, made by bundledDriverAssets below.
         listOf("campaign", "multiplayer", "mw2", "cod4", "aw", "bo3", "waw", "bo1", "ghosts", "bo2", "rottr").forEach { getByName(it) { assets.srcDir(mw2DriverAssets) } }
+        getByName("rottr") {
+            jniLibs.srcDir(File(bundledToolchain, "jni"))
+            assets.srcDir(File(bundledToolchain, "assets"))
+        }
         // Every app carries the driver catalog it was built with (android/drivers/catalog.json).
         getByName("main") { assets.srcDir(driverCatalogAssets) }
     }
@@ -757,6 +768,8 @@ android {
             // adrenotools hook libraries by path, and a driver loaded from a
             // zip needs real files on disk beside them.
             useLegacyPackaging = true
+            // The toolchain's programs stay as they were published.
+            keepDebugSymbols += listOf("**/libllvm.so", "**/libXenonRecomp.so", "**/libXenonAnalyse.so")
         }
     }
 
@@ -1131,6 +1144,38 @@ kitGames.forEach { (game, kit) ->
         // As bundledDriverAssets: every task that reads the flavour's assets.
         if (name.contains(flavour) && (name.contains("Assets") || name.contains("lint", ignoreCase = true))) dependsOn(task)
     }
+}
+
+val bundledToolchainFiles = tasks.register("bundledToolchainFiles") {
+    val list = file("../../setup/toolchain.json")
+    inputs.file(list)
+    inputs.property("from", bundledToolchainFrom?.path.orEmpty())
+    bundledToolchainFrom?.let { inputs.file(it) }
+    outputs.dir(bundledToolchain)
+    doLast {
+        bundledToolchain.deleteRecursively()
+        File(bundledToolchain, "jni").mkdirs()
+        File(bundledToolchain, "assets").mkdirs()
+        val from = bundledToolchainFrom ?: return@doLast
+        val wanted = (groovy.json.JsonSlurper().parse(list) as Map<*, *>)["sha256"]
+        val got = MessageDigest.getInstance("SHA-256").digest(from.readBytes()).joinToString("") { "%02x".format(it) }
+        if (got != wanted) throw GradleException("$from is not the toolchain setup/toolchain.json names")
+        ZipFile(from).use { zip ->
+            for (entry in zip.entries()) {
+                val name = entry.name
+                val to = when {
+                    Regex("lib/arm64-v8a/[A-Za-z]+\\.so").matches(name) -> File(bundledToolchain, "jni/" + name.removePrefix("lib/"))
+                    name == "assets/toolchain/data.zip" || name == "assets/toolchain/toolchain.json" -> File(bundledToolchain, name)
+                    else -> continue
+                }
+                to.parentFile.mkdirs()
+                zip.getInputStream(entry).use { input -> to.outputStream().use { input.copyTo(it) } }
+            }
+        }
+    }
+}
+tasks.configureEach {
+    if (name.contains("RottrTu0") && (name.contains("Assets") || name.contains("JniLib") || name.contains("NativeLibs") || name.contains("lint", ignoreCase = true))) dependsOn(bundledToolchainFiles)
 }
 
 // LocaleResourcesTest reads every source set's strings from src/: a changed

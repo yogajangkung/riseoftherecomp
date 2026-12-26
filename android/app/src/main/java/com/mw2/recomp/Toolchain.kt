@@ -1,6 +1,7 @@
 package com.mw2.recomp
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import java.io.File
 import java.io.IOException
@@ -29,6 +30,8 @@ class Toolchain private constructor(
     private val apk: File,
     /** Where this app unpacks the package's archive. */
     val data: File,
+    /** Whether it came inside this app (build.gradle.kts, MW2_TOOLCHAIN_APK): nothing to download or install. */
+    val bundled: Boolean,
 ) {
     val version: String = manifest.optString("version")
 
@@ -146,7 +149,7 @@ class Toolchain private constructor(
         const val PACKAGE = BuildConfig.TOOLCHAIN_PACKAGE
 
         /** Whether a toolchain package is installed at all, of whatever version. */
-        fun present(context: Context): Boolean = try {
+        fun present(context: Context): Boolean = read(context, context.applicationInfo, true) != null || try {
             context.packageManager.getApplicationInfo(PACKAGE, 0)
             true
         } catch (_: PackageManager.NameNotFoundException) {
@@ -158,11 +161,17 @@ class Toolchain private constructor(
 
         /** The toolchain package on this device, or null when it is not installed or is one this app cannot use. */
         fun find(context: Context): Toolchain? {
+            read(context, context.applicationInfo, true)?.let { return it }
             val info = try {
                 context.packageManager.getApplicationInfo(PACKAGE, 0)
             } catch (_: PackageManager.NameNotFoundException) {
                 return null
             }
+            return read(context, info, false)
+        }
+
+        /** The toolchain in the app [info] describes: the package's, or this app itself with the same files inside. */
+        private fun read(context: Context, info: ApplicationInfo, bundled: Boolean): Toolchain? {
             return try {
                 val apk = File(info.sourceDir)
                 val manifest = ZipFile(apk).use { zip ->
@@ -170,7 +179,7 @@ class Toolchain private constructor(
                     JSONObject(zip.getInputStream(entry).bufferedReader().readText())
                 }
                 if (manifest.getInt("schema") != SCHEMA) return null
-                Toolchain(manifest, File(info.nativeLibraryDir), apk, File(context.filesDir, "toolchain-data"))
+                Toolchain(manifest, File(info.nativeLibraryDir), apk, File(context.filesDir, "toolchain-data"), bundled)
             } catch (_: Exception) {
                 // An unreadable package is, to the player, one to install again.
                 null
