@@ -1189,9 +1189,11 @@ class GameActivity : AppCompatActivity(), NativeListener {
             menuButton,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP or Gravity.END,
-            ).apply { topMargin = pad(6); marginEnd = pad(6) }
+                Gravity.TOP or if (Title.isRottr) Gravity.CENTER_HORIZONTAL else Gravity.END,
+            ).apply { topMargin = pad(6); marginEnd = if (Title.isRottr) 0 else pad(6) }
         )
+        // Beside Start: the corner is the right trigger's (ControlLayout.arranged).
+        if (Title.isRottr) menuButton.translationX = pad(122).toFloat()
         applyMenuButton()
 
         bootCard = LinearLayout(this).apply {
