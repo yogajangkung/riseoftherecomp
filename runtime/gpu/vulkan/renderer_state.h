@@ -17,6 +17,7 @@
 #include "bindings.h"
 #include "texture_cache.h"
 #include "pipeline.h"
+#include "draw_reach.h"
 #include "recorder.h"
 #include "shader_build.h"
 #include "shader_translator.h"
@@ -856,6 +857,33 @@ namespace vk::renderer::detail
             uint32_t pixelConstants = UINT32_MAX;
         };
         Bound bound;
+
+        // Draws that cannot touch the picture (draw_reach.h, OutOfView): each
+        // vertex program's position, what the vertices of a draw span, and
+        // the surface and view of the last draw recorded.
+        struct Reach
+        {
+            struct Mesh
+            {
+                uint32_t physical = 0, bytes = 0, endian = 0;
+                vk::reach::Input position, index;
+                uint64_t stamp = 0;         // gpu::watch's, from before it was read
+                std::vector<vk::reach::Box> boxes;  // none: not worth asking about
+            };
+            struct View
+            {
+                const Target* colour = nullptr;
+                VkImageView depth = VK_NULL_HANDLE;
+                uint64_t frame = UINT64_MAX;
+                bool colours = false;
+                uint32_t registers[13]{};
+                bool operator==(const View&) const = default;
+            };
+            std::unordered_map<uint64_t, vk::reach::Program> programs;
+            std::unordered_map<uint64_t, Mesh> meshes;
+            View last;
+            uint64_t skipped = 0, skippedIndices = 0, asked = 0, unknown = 0, read = 0;
+        } reach;
 
         bool recording = false;
         // The rendering instance open in the command buffer, by its two

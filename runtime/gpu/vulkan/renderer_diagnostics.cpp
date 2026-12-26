@@ -1228,6 +1228,12 @@ void vk::renderer::Report()
     LOGI("renderer: %llu draws had vertex indices the chip clamps to its bounds or wraps through its 24"
          " bits, so the offset is not the same sum for each of them: they are mapped per index",
          (unsigned long long)g.drawsPastIndexBounds);
+    if (g.reach.asked)
+        LOGI("renderer: %llu draws of %llu indices were wholly off the screen and left out, of %llu asked about;"
+             " %llu had a vertex program whose position is not known, %llu vertices read for it",
+             (unsigned long long)g.reach.skipped, (unsigned long long)g.reach.skippedIndices,
+             (unsigned long long)g.reach.asked, (unsigned long long)g.reach.unknown,
+             (unsigned long long)g.reach.read);
     std::vector<std::pair<uint64_t, const char*>> skipped;
     for (const auto& [why, count] : g.skipped) skipped.push_back({ count, why });
     std::sort(skipped.rbegin(), skipped.rend());

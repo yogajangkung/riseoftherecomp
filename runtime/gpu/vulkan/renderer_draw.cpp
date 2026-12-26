@@ -4,6 +4,7 @@
 #include "bind_state.h"
 #include "miss_budget.h"
 #include "vertex_window.h"
+#include "../memory_watch.h"
 #include "../../diagnostics.h"
 #include "texture_cache.h"
 #include "../texture.h"
@@ -981,6 +982,115 @@ namespace vk::renderer::detail
     }
 }
 
+namespace
+{
+    using namespace vk::renderer::detail;
+
+    // The surface and view a draw is made with, as far as a draw leaves
+    // anything behind but its pixels.
+    State::Reach::View ViewOf(const gpu::RegisterFile& r, const Target& colour, VkImageView depth, bool colours)
+    {
+        State::Reach::View view;
+        view.colour = &colour;
+        view.depth = depth;
+        view.frame = g.frames;
+        view.colours = colours;
+        const uint32_t from[] = { gpu::PA_SC_SCREEN_SCISSOR_TL, gpu::PA_SC_SCREEN_SCISSOR_BR,
+                                  gpu::PA_SC_WINDOW_SCISSOR_TL - 1, gpu::PA_SC_WINDOW_SCISSOR_TL,
+                                  gpu::PA_SC_WINDOW_SCISSOR_BR, gpu::PA_CL_VTE_CNTL, gpu::PA_CL_CLIP_CNTL,
+                                  gpu::PA_CL_VPORT_XSCALE, gpu::PA_CL_VPORT_XSCALE + 1, gpu::PA_CL_VPORT_XSCALE + 2,
+                                  gpu::PA_CL_VPORT_XSCALE + 3, gpu::RB_SURFACE_INFO, gpu::RB_MODECONTROL };
+        static_assert(std::size(from) == std::size(State::Reach::View{}.registers));
+        for (uint32_t i = 0; i < std::size(from); i++) view.registers[i] = r[from[i]];
+        return view;
+    }
+
+    // Whether every triangle of an indexed draw is off the screen
+    // (draw_reach.h). What the vertices span is read once and kept for as
+    // long as the title does not write there (gpu::watch); the matrices are
+    // the draw's own. MW2_DRAW_ALL=1 draws them all, as before.
+    bool OutOfView(const gpu::RegisterFile& r, const vk::renderer::DrawCall& call, uint32_t lowest, uint32_t highest)
+    {
+        static const bool all = env::Flag("MW2_DRAW_ALL");
+        if (all || !gpu::watch::Enabled()) return false;
+        // Triangles alone: a list, a fan, a strip.
+        if (call.primitive != 4 && call.primitive != 5 && call.primitive != 6) return false;
+        const gpu::ViewportControl control{ r[gpu::PA_CL_VTE_CNTL] };
+        if (!control.XScale() || !control.YScale() || (r[gpu::PA_CL_CLIP_CNTL] & 0x10000)) return false;
+
+        State::Reach& reach = g.reach;
+        auto [known, fresh] = reach.programs.try_emplace(call.vertexHash);
+        if (fresh) known->second = vk::reach::Find(call.vertexCode, call.vertexWords);
+        const vk::reach::Program& program = known->second;
+        if (!program.ok) { reach.unknown++; return false; }
+
+        // Guest memory of a vertex fetch constant from `first` dwords on.
+        const auto window = [&](uint32_t slot, uint64_t first, uint64_t words, uint32_t& endian,
+                                uint32_t& physical) -> const uint8_t* {
+            const uint32_t* entry = &r.values[gpu::kConstantBaseFetch + slot * 2];
+            const uint32_t declared = (entry[1] >> 2) & 0xFFFFFF;
+            if ((entry[0] & 3) != 3 || first + words > declared) return nullptr;
+            physical = (entry[0] & ~3u) + uint32_t(first) * 4;
+            endian = entry[1] & 3;
+            // What a draw wrote there this frame is on the GPU alone.
+            for (const Export& made : g.exports)
+                if (physical < made.high && made.low < physical + uint64_t(words) * 4) return nullptr;
+            const uint32_t va = kernel::FromPhysical(entry[0] & ~3u);
+            if (va != guest::kPhysicalBase + (entry[0] & ~3u)) return nullptr;
+            return guest::Base() + va + first * 4;
+        };
+
+        const vk::reach::Input& position = program.position;
+        const int32_t tail = std::max(position.offset + int32_t(vk::reach::FormatWords(position.format)),
+                                      program.indexed ? program.index.offset +
+                                                            int32_t(vk::reach::FormatWords(program.index.format)) : 0);
+        if (position.offset < 0 || (program.indexed && program.index.offset < 0) || highest < lowest) return false;
+        const uint32_t count = highest - lowest + 1;
+        uint32_t endian = 0, physical = 0;
+        const uint64_t words = uint64_t(count - 1) * position.stride + uint32_t(tail);
+        const uint8_t* vertices = window(position.slot, uint64_t(lowest) * position.stride, words, endian, physical);
+        if (!vertices) return false;
+        reach.asked++;
+
+        uint64_t name = physical;
+        for (uint64_t part : { words, uint64_t(endian), uint64_t(position.stride) << 32 | uint32_t(position.offset),
+                               uint64_t(position.format) << 32 | position.swizzle,
+                               uint64_t(program.indexed) << 32 | uint32_t(program.index.offset) })
+            name = (name ^ part) * 0x9E3779B97F4A7C15ull, name ^= name >> 29;
+        if (reach.meshes.size() > 32768) reach.meshes.clear();
+        State::Reach::Mesh& mesh = reach.meshes[name];
+        const bool same = mesh.physical == physical && mesh.bytes == words * 4 && mesh.endian == endian &&
+                          mesh.position == position && mesh.index == program.index;
+        if (!same || !mesh.stamp || !gpu::watch::Unwritten(physical, mesh.bytes, mesh.stamp))
+        {
+            mesh.stamp = gpu::watch::TrackSteady(physical, uint32_t(words * 4), CompletedSerial, g.frames);
+            if (!mesh.stamp) return false;      // the title keeps writing it
+            mesh.physical = physical;
+            mesh.bytes = uint32_t(words * 4);
+            mesh.endian = endian;
+            mesh.position = position;
+            mesh.index = program.index;
+            if (!vk::reach::Boxes(program, vertices, count, endian, mesh.boxes)) mesh.boxes.clear();
+            else vk::reach::Divide(program, vertices, count, endian, mesh.boxes);
+            reach.read += count;
+        }
+        if (mesh.boxes.empty()) return false;
+
+        const uint32_t base = std::min(gpu::ConstantWindow{ r[gpu::SQ_VS_CONST] }.Base(), 256u);
+        return vk::reach::Outside(program, mesh.boxes,
+            [&](uint32_t n) {
+                return reinterpret_cast<const float*>(&r.values[gpu::kConstantBaseAlu + (base + n) * 4]);
+            },
+            [&](const vk::reach::Input& in, uint32_t index, float out[4]) {
+                uint32_t order = 0, at = 0;
+                if (in.offset < 0) return false;
+                const uint8_t* row = window(in.slot, uint64_t(index) * in.stride + uint32_t(in.offset),
+                                            vk::reach::FormatWords(in.format), order, at);
+                return row && vk::reach::Get(in, row, order, out);
+            });
+    }
+}
+
 void vk::renderer::detail::DrawInSlot(const gpu::RegisterFile& r, const DrawCall& call, bool& full)
 {
     // The draw's set-up: its shaders, and the pass and targets that go with it.
@@ -1559,6 +1669,20 @@ void vk::renderer::detail::DrawInSlot(const gpu::RegisterFile& r, const DrawCall
         nonlinear = place.nonlinear;
         if (place.refused == kArenaFull) { full = true; return; }
         if (place.refused) { Skip(place.refused); return; }
+        // Nothing of it on the screen: left out, where the last draw recorded
+        // had the same surfaces and view, so that this one would leave them
+        // as they are. Its indices are given back, and the draws on either
+        // side of it can still be one.
+        if (vertex->translation.memoryStream == ~0u && !g.guestCounting &&
+            g.reach.last == ViewOf(r, *colourTarget, passDepth, r[gpu::RB_COLOR_MASK] != 0) &&
+            OutOfView(r, call, lowestVertex, highestVertex))
+        {
+            g.reach.skipped++;
+            g.reach.skippedIndices += call.indexCount;
+            g.arenaWritten[kArenaIndices] -= g.indexStream.at - place.indices;
+            g.indexStream.at = place.indices;
+            return;
+        }
     }
     else if (!vertex_window::Reach(lowestVertex, highestVertex, indexOffset, least, most))
         // The offset clamps or wraps the vertices the chip counts: they do not
@@ -2540,6 +2664,7 @@ void vk::renderer::detail::DrawInSlot(const gpu::RegisterFile& r, const DrawCall
         !colourTarget->colourDrawsThisFrame++)
         colourTarget->framesWithColour++;
     g.drawsRecorded++;
+    g.reach.last = ViewOf(r, *colourTarget, passDepth, r[gpu::RB_COLOR_MASK] != 0);
     for (uint32_t watched = 0; watched < g.watchedShaderCount; watched++)
         if (g.watchedShaders[watched].hash == call.pixelHash) g.watchedShaders[watched].recorded++;
     g.segmentDraws = true;

@@ -231,6 +231,12 @@ add_executable(vertex-window-test
 target_include_directories(vertex-window-test PRIVATE "${MW2_RUNTIME}/gpu/vulkan")
 add_test(NAME vertex-window COMMAND vertex-window-test)
 
+# ---- which draws are wholly off the screen --------------------------------------
+add_executable(draw-reach-test
+    "${CMAKE_CURRENT_SOURCE_DIR}/draw_reach_test.cpp")
+target_include_directories(draw-reach-test PRIVATE "${MW2_RUNTIME}/gpu/vulkan")
+add_test(NAME draw-reach COMMAND draw-reach-test)
+
 # Which slice of a volume filled by resolves each one is (volume_chunks.h).
 add_executable(volume-chunks-test
     "${CMAKE_CURRENT_SOURCE_DIR}/volume_chunks_test.cpp")
