@@ -360,7 +360,8 @@ namespace vk::renderer::detail
             texel[1] = std::bit_cast<uint32_t>(float(bias) * (1.0f / 32.0f)) |
                        uint32_t(exponent + int32_t(bindings::kTexelExponentBias)) |
                        uint32_t(T_INTEGER_FETCHES && bindings::IntegerFetch(fetches[slot * 6 + 1] & 63, fetches[slot * 6 + 3]))
-                           << bindings::kTexelExponentBits;
+                           << bindings::kTexelExponentBits |
+                       bindings::BiasedComponents(fetches[slot * 6], fetches[slot * 6 + 3]) << bindings::kTexelBiasedShift;
             // The size the title gave the texture: a resolve's copy is its
             // surface's scale times that each way.
             const float larger = (scaled[0] >> slot & 1) ? float(g.scale)

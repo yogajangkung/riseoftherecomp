@@ -2649,18 +2649,18 @@ namespace
         // loaded here, the constant's two dwords where they are used, and the
         // image is asked its size.
         const bool texels = m_pixelTexels && m_type == shader::Type::Pixel;
-        Id handle, perTexel[3]{}, constantLod = 0, scale = 0, integer = 0;
+        Id handle, perTexel[3]{}, constantLod = 0, scale = 0, integer = 0, packed = 0;
         if (texels)
         {
             const uint32_t first = bindings::kRecordPixelTexels / 4 + m_slotTexel[slot];
             const Id texel = RecordTexel(first);
             const auto word = [&](Id of, uint32_t i) { return Emit(Op::CompositeExtract, m_uint, { of, i }); };
             handle = word(texel, 0);
-            const Id packed = word(texel, 1);
+            packed = word(texel, 1);
             const uint32_t exponent = (1u << bindings::kTexelExponentBits) - 1;
             constantLod = Emit(Op::Bitcast, m_float,
                                { Emit(Op::BitwiseAnd, m_uint,
-                                      { packed, m_module.ConstantU(~(exponent << 1 | 1)) }) });
+                                      { packed, m_module.ConstantU(bindings::kTexelLodMask) }) });
             if constexpr (T_INTEGER_FETCHES)
                 integer = Emit(Op::INotEqual, m_bool,
                                { Emit(Op::BitwiseAnd, m_uint, { packed, m_module.ConstantU(exponent + 1) }),
@@ -2951,7 +2951,8 @@ namespace
         // 0) comes back as 2x - 1: CTX1 and DXN normals, and some 8_8_8_8. The
         // sign goes with the stored component the constant's swizzle names; a
         // literal nought or one has none.
-        const Id signs = TextureFetchWord(slot, 0), swizzles = TextureFetchWord(slot, 3);
+        // The record's texel says which they are (bindings::BiasedComponents).
+        const Id signs = packed ? 0 : TextureFetchWord(slot, 0), swizzles = packed ? 0 : TextureFetchWord(slot, 3);
         const auto bits = [&](Id word, Id shift, uint32_t mask) {
             return Emit(Op::BitwiseAnd, m_uint,
                         { Emit(Op::ShiftRightLogical, m_uint, { word, shift }), m_module.ConstantU(mask) });
@@ -2959,12 +2960,21 @@ namespace
         Id components[4];
         for (uint32_t i = 0; i < 4; i++)
         {
-            const Id from = bits(swizzles, m_module.ConstantU(1 + 3 * i), 7);
-            const Id at = Emit(Op::IAdd, m_uint,
-                               { m_module.ConstantU(2), Emit(Op::IMul, m_uint, { from, m_module.ConstantU(2) }) });
-            const Id stored = Emit(Op::ULessThan, m_bool, { from, m_module.ConstantU(4) });
-            const Id sign = Emit(Op::IEqual, m_bool, { bits(signs, at, 3), m_module.ConstantU(2) });
-            const Id biased = Emit(Op::LogicalAnd, m_bool, { stored, sign });
+            Id biased;
+            if (packed)
+                biased = Emit(Op::INotEqual, m_bool,
+                              { Emit(Op::BitwiseAnd, m_uint,
+                                     { packed, m_module.ConstantU(1u << (bindings::kTexelBiasedShift + i)) }),
+                                m_module.ConstantU(0) });
+            else
+            {
+                const Id from = bits(swizzles, m_module.ConstantU(1 + 3 * i), 7);
+                const Id at = Emit(Op::IAdd, m_uint,
+                                   { m_module.ConstantU(2), Emit(Op::IMul, m_uint, { from, m_module.ConstantU(2) }) });
+                const Id stored = Emit(Op::ULessThan, m_bool, { from, m_module.ConstantU(4) });
+                const Id sign = Emit(Op::IEqual, m_bool, { bits(signs, at, 3), m_module.ConstantU(2) });
+                biased = Emit(Op::LogicalAnd, m_bool, { stored, sign });
+            }
             const Id value = Component(sampled, i);
             const Id twice = Emit(Op::FSub, m_float,
                                   { Emit(Op::FMul, m_float, { value, m_module.ConstantF(2.0f) }),

@@ -312,7 +312,8 @@ namespace vk::bindings
     //       the fetch constant's LOD bias as a float, in whose low
     //       kTexelExponentBits (nought in any bias: it is a whole number of
     //       32nds under 16) is the constant's exponent adjust plus
-    //       kTexelExponentBias, and above it the constant's integer bit,
+    //       kTexelExponentBias, above it the constant's integer bit, and
+    //       above that BiasedComponents,
     //       float2 one over the width and the height of level 0 as the
     //       title sized it }
     //
@@ -335,6 +336,28 @@ namespace vk::bindings
     static_assert(IntegerFetch(10, 0x401) && !IntegerFetch(32, 0x401) && !IntegerFetch(6, 0xC14));
     constexpr uint32_t kTexelExponentBits = 6;
     constexpr uint32_t kTexelExponentBias = 32;
+    constexpr uint32_t kTexelBiasedShift = kTexelExponentBits + 1;
+    // The LOD bias's own bits: what the eleven below hold is no part of it.
+    constexpr uint32_t kTexelLodMask = ~((1u << (kTexelBiasedShift + 4)) - 1);
+    // Bit i: component i of what a fetch brings back is 2x - 1. The constant
+    // calls a stored component biased (TextureSign 2, two bits each from bit 2
+    // of dword 0), and its swizzle (three bits each from bit 1 of dword 3)
+    // says which stored one, or which literal, comes back as component i. Worked out
+    // here once a draw: in the pixel shader it was half of the instructions
+    // of a fetch, and two loads.
+    constexpr uint32_t BiasedComponents(uint32_t word0, uint32_t word3)
+    {
+        uint32_t biased = 0;
+        for (uint32_t i = 0; i < 4; i++)
+        {
+            const uint32_t from = (word3 >> (1 + 3 * i)) & 7;
+            if (from < 4 && ((word0 >> (2 + 2 * from)) & 3) == 2) biased |= 1u << i;
+        }
+        return biased;
+    }
+    // Swizzle xyzw; the second biased; then the same with x and y exchanged, and a literal.
+    static_assert(BiasedComponents(2u << 4, 0x688u << 1) == 2 && BiasedComponents(2u << 4, 0x681u << 1) == 1 &&
+                  BiasedComponents(0xAAu << 2, 0xB2Cu << 1) == 0 && BiasedComponents(0x55u << 2, 0x688u << 1) == 0);
     constexpr uint32_t kRecordTexelVertexTextures = kRecordPixelTexels + 2 * 4 * kTextureSlots;
     constexpr uint32_t kRecordMostWords = kRecordTexelVertexTextures + kTextureSlots;
     // After the title's sixteen interpolators.
