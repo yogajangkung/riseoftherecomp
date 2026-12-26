@@ -444,6 +444,52 @@ gpu::TextureExtents gpu::ExtentsOf(const TextureFetch& fetch)
     return out;
 }
 
+bool gpu::BytesReadOf(const TextureFetch& asked, size_t baseBytes, size_t mipBytes, BytesRead& out)
+{
+    // CTX1 is worked out as it is read; its blocks lie where DXT1's do.
+    TextureFetch fetch = asked;
+    if (fetch.Format() == 60) fetch.d[1] = (fetch.d[1] & ~0x3Fu) | 18u;
+    // Memory that holds each byte's own place, a byte of the place at a time,
+    // read as the texture is: what comes out says where it came from. Then
+    // memory of no pattern, to see that every byte came out as it was.
+    const size_t total = baseBytes + mipBytes;
+    constexpr size_t kPast = 65536;   // a read past the ranges finds places that are none
+    if (!total || total >= 0xFF0000) return false;
+    std::vector<uint8_t> base(baseBytes + kPast), mips(mipBytes + kPast);
+    std::vector<uint32_t> places;
+    const auto scrambled = [](size_t place) { return uint8_t((uint32_t(place) * 2654435761u) >> 21); };
+    for (uint32_t round = 0; round < 4; round++)
+    {
+        const auto fill = [&](std::vector<uint8_t>& memory, size_t bytes, size_t from) {
+            for (size_t i = 0; i < memory.size(); i++)
+                memory[i] = i >= bytes ? 0xFF : round == 3 ? scrambled(from + i) : uint8_t((from + i) >> (8 * round));
+        };
+        fill(base, baseBytes, 0);
+        fill(mips, mipBytes, baseBytes);
+        const TextureData read = ReadTexture(fetch, baseBytes ? base.data() : nullptr, mipBytes ? mips.data() : nullptr);
+        if (!read.ok || (round && read.bytes.size() != places.size())) return false;
+        if (!round) places.assign(read.bytes.size(), 0);
+        for (size_t i = 0; i < places.size(); i++)
+            if (round < 3) places[i] |= uint32_t(read.bytes[i]) << (8 * round);
+            else if (places[i] >= total || read.bytes[i] != scrambled(places[i])) return false;
+    }
+    std::vector<bool> taken(total);
+    for (const uint32_t place : places) taken[place] = true;
+    const auto runs = [&](size_t from, size_t bytes) {
+        std::vector<std::pair<uint32_t, uint32_t>> found;
+        for (size_t i = 0; i < bytes; i++)
+        {
+            if (!taken[from + i]) continue;
+            if (found.empty() || found.back().first + found.back().second != i) found.push_back({ uint32_t(i), 0 });
+            found.back().second++;
+        }
+        return found;
+    };
+    out.base = runs(0, baseBytes);
+    out.mips = runs(baseBytes, mipBytes);
+    return true;
+}
+
 gpu::TextureData gpu::ReadTexture(const TextureFetch& fetch, const uint8_t* base,
                                   const uint8_t* mips)
 {

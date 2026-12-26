@@ -222,6 +222,12 @@ namespace
         // A title that rewrites a texture in place leaves its fetch constant
         // alone, so the cache key cannot see it. The signature can.
         uint64_t signature = 0;
+        // The bytes of its memory it is read from, once it has been found
+        // rewritten (UsedOf), and what those alone signed as when it was last
+        // staged; 0 when that is not known.
+        const gpu::BytesRead* used = nullptr;
+        bool usedAsked = false;
+        uint64_t usedSignature = 0;
         // How many frames to leave before signing this one again. A texture
         // that has not moved in a while is watched less and less, because
         // signing every bound texture every frame cost ten seconds of a ninety
@@ -374,7 +380,7 @@ namespace
         uint64_t epoch = 0;                   // vk::textures::Epoch
         uint64_t segmentsEnded = 0, segmentsWithUploads = 0;
         bool endingSubmission = false;   // inside EndSubmission
-        uint64_t rereadRewritten = 0, changedAfterFirstBind = 0;
+        uint64_t rereadRewritten = 0, changedAfterFirstBind = 0, paddingWritten = 0;
         // Re-reads that took the written pages' boxes (BoxesToRead): how
         // many, the bytes they staged and the bytes of the whole textures.
         uint64_t stagedInParts = 0, partBytes = 0, wholeBytes = 0;
@@ -1620,6 +1626,52 @@ namespace
                           timed);
     }
 
+    bool ReadInParts(const Image& image);
+
+    // The bytes of the image's memory it is read from, null when they are not
+    // to be told apart. One answer for every texture of a shape.
+    const gpu::BytesRead* UsedOf(Image& image)
+    {
+        // MW2_TEXTURE_PADDING=0 takes a write anywhere in the memory for a new picture.
+        static const bool on = env::Number("MW2_TEXTURE_PADDING", 1) != 0;
+        if (image.usedAsked) return image.used;
+        image.usedAsked = true;
+        constexpr size_t kMost = 1u << 20;
+        if (!on || gpu::replace::On() || ReadInParts(image) || image.sourceBytes + image.mipBytes > kMost) return nullptr;
+        struct Shape { bool known = false; gpu::BytesRead read; };
+        static std::map<std::array<uint32_t, 8>, Shape> shapes;
+        std::array<uint32_t, 8> key{};
+        std::memcpy(key.data(), image.fetchWords, sizeof image.fetchWords);
+        key[1] &= 0xFFFu;
+        key[5] &= 0xFFFu;
+        key[6] = uint32_t(image.sourceBytes);
+        key[7] = uint32_t(image.mipBytes);
+        const auto [found, made] = shapes.try_emplace(key);
+        if (made)
+        {
+            gpu::TextureFetch fetch;
+            std::memcpy(fetch.d, image.fetchWords, sizeof fetch.d);
+            found->second.known = gpu::BytesReadOf(fetch, image.sourceBytes, image.mipBytes, found->second.read);
+        }
+        return image.used = found->second.known ? &found->second.read : nullptr;
+    }
+
+    // What the bytes it is read from sign as, 0 when they are not known.
+    uint64_t SignUsed(Image& image)
+    {
+        const gpu::BytesRead* const used = UsedOf(image);
+        if (!used) return 0;
+        uint64_t signature = 1;
+        const auto sign = [&](const uint8_t* at, const std::vector<std::pair<uint32_t, uint32_t>>& runs) {
+            if (at)
+                for (const auto& [first, count] : runs)
+                    signature = (signature ^ SignatureOf(at + first, count)) * 0x100000001B3ull + 1;
+        };
+        sign(HostAddress(image.address), used->base);
+        sign(HostAddress(image.mipAddress), used->mips);
+        return signature ? signature : 1;
+    }
+
     // The write watch on a texture's memory, taken before the memory is read:
     // a write after this point shows, one before it is in what is read. Zero
     // when any of it cannot be watched -- outside the physical bank, or pages
@@ -2244,6 +2296,17 @@ namespace
             image->restageDue = false;
             return;
         }
+        // Written, but not where the picture is: the title keeps other things
+        // in the texture's padding. Every frame a hundred of Rise of the Tomb
+        // Raider's were read, decoded and staged again for a counter there.
+        const uint64_t used = SignUsed(*image);
+        if (used && used == image->usedSignature)
+        {
+            image->signature = now;
+            image->restageDue = false;
+            g.paddingWritten++;
+            return;
+        }
         image->rewritten = true;
         image->signPeriod = 1;
         queueForSegment();
@@ -2272,6 +2335,7 @@ namespace
         PrepareAll(&job, 1);
         if (!Restage(job)) return;
         image->signature = now;
+        image->usedSignature = used;
         g.refreshed++;
         NoteEmptiness(*image, job.data, job.empty);
     }
@@ -2841,6 +2905,7 @@ namespace
                 g.signNanos += job.signNanos;
                 if (job.signature == image.signature || !Restage(job)) return;
                 image.signature = job.signature;
+                image.usedSignature = 0;
                 if (job.measure)
                 {
                     // Counted as the bind's read would have been.
@@ -2871,6 +2936,7 @@ namespace
                     if (!Restage(job)) return;
                     if constexpr (diag::kOn) g.lateRestages.push_back(job.id);
                     image.signature = job.signature;
+                    image.usedSignature = 0;
                     image.fromAnEmptyBlock = false;
                     g.refilledBeforeSubmit++;
                     return;
@@ -3428,6 +3494,9 @@ void vk::textures::Report()
              " rewritten them, %llu signed early because the image pool copied onto them",
              (unsigned long long)g.resigned, g.signNanos / 1e6, (unsigned long long)g.refreshed,
              (unsigned long long)g.invalidatedByWrites);
+    if (g.paddingWritten)
+        LOGI("textures: %llu times only a texture's padding was written, and it was left as it is",
+             (unsigned long long)g.paddingWritten);
     if (g.unchangedByWatch)
         LOGI("textures: %llu checks answered by the write watch, nothing signed",
              (unsigned long long)g.unchangedByWatch);

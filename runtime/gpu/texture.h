@@ -1,6 +1,7 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 // Xenos texture fetch constants: six dwords per slot, thirty-two slots, in the
@@ -211,6 +212,16 @@ namespace gpu
     // and a null `base` leaves level 0 zero.
     TextureData ReadTexture(const TextureFetch& fetch, const uint8_t* base,
                             const uint8_t* mips = nullptr);
+
+    // Which bytes of its two ranges ReadTexture takes, in runs of (first,
+    // count). The rest is padding -- between levels, past a level's last row --
+    // and a title may keep other things there: Rise of the Tomb Raider's heap
+    // does. False when a byte read is not a byte of the memory as it stands.
+    struct BytesRead
+    {
+        std::vector<std::pair<uint32_t, uint32_t>> base, mips;
+    };
+    bool BytesReadOf(const TextureFetch& fetch, size_t baseBytes, size_t mipBytes, BytesRead& out);
 
     // Texel `i` (0-15, row by row) of a CTX1 block that has been endian
     // swapped: bytes G0 R0 G1 R1, then two bits a texel, choosing an endpoint

@@ -49,6 +49,55 @@ namespace
         return (value + alignment - 1) / alignment * alignment;
     }
 
+    // The bytes BytesReadOf names are the ones the picture is made of: any
+    // other may change and the texture reads the same, any of them and it does not.
+    void CheckBytesRead(uint32_t side, uint32_t format, uint32_t levels)
+    {
+        gpu::TextureFetch fetch;
+        fetch.d[0] = 2u | ((((side + 31) / 32) & 0x1FF) << 22) | 0x80000000u;
+        fetch.d[1] = format | (1u << 6) | 0x100000u;
+        fetch.d[2] = (side - 1) | ((side - 1) << 13);
+        fetch.d[4] = (levels - 1) << 6;
+        fetch.d[5] = (1u << 9) | 0x200000u;
+        const gpu::TextureExtents extents = gpu::ExtentsOf(fetch);
+        const std::string what = std::to_string(side) + " format " + std::to_string(format);
+        gpu::BytesRead read;
+        Check(gpu::BytesReadOf(fetch, extents.baseBytes, extents.mipBytes, read), "bytes read of " + what);
+        std::vector<uint8_t> base(extents.baseBytes), mips(extents.mipBytes);
+        uint32_t noise = 1;
+        for (auto* memory : { &base, &mips })
+            for (uint8_t& byte : *memory) byte = uint8_t((noise = noise * 1664525u + 1013904223u) >> 24);
+        const gpu::TextureData before = gpu::ReadTexture(fetch, base.data(), mips.data());
+        // Without what lines the levels up. CTX1's eight bytes a block come out as sixteen texels of two,
+        // fewer in a level smaller than a block: there more is named than is read, never less.
+        const bool ctx1 = format == 60;
+        size_t wanted = 0, taken = 0;
+        for (const auto& level : before.levels) wanted += level.size;
+        const auto unused = [&](std::vector<uint8_t>& memory, const auto& runs) {
+            std::vector<uint8_t> mask(memory.size());
+            for (const auto& [first, count] : runs)
+                for (uint32_t i = first; i < first + count; i++) { mask[i] = 1; taken++; }
+            for (size_t i = 0; i < memory.size(); i++) if (!mask[i]) memory[i] ^= 0xFF;
+        };
+        unused(base, read.base);
+        unused(mips, read.mips);
+        Check(ctx1 ? taken * 4 >= wanted : taken == wanted, "every byte of the picture has one place: " + what);
+        Check(gpu::ReadTexture(fetch, base.data(), mips.data()).bytes == before.bytes, "padding is not read: " + what);
+        bool all = true;
+        const auto each = [&](std::vector<uint8_t>& memory, const auto& runs) {
+            for (const auto& [first, count] : runs)
+                for (uint32_t i = first; i < first + count; i += 509)
+                {
+                    memory[i] ^= 0xFF;
+                    all &= gpu::ReadTexture(fetch, base.data(), mips.data()).bytes != before.bytes;
+                    memory[i] ^= 0xFF;
+                }
+        };
+        each(base, read.base);
+        each(mips, read.mips);
+        Check(all || ctx1, "every byte named is read: " + what);
+    }
+
     uint32_t NextPow2(uint32_t value)
     {
         uint32_t result = 1;
@@ -300,6 +349,8 @@ int main()
     ExtentsMatchTheReference();
     EveryLevelIsReadFromItsOwnPlace();
     TheVolumeAddressingIsOneToOne();
+    for (const uint32_t format : { 6u, 18u, 20u, 49u, 51u, 60u })
+        for (const uint32_t side : { 64u, 128u, 256u }) CheckBytesRead(side, format, 7);
 
     std::printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
