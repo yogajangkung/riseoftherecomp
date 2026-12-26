@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Low sun over snowy peaks. Written by tools/rottr_icon.py: change the script and run it again, not this file. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:pathData="M0,0H108V108H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="54" android:startY="0" android:endX="54" android:endY="108"
+                android:startColor="#17324A" android:endColor="#0A1420" />
+        </aapt:attr>
+    </path>
+    <path android:pathData="M92,44A28,28 0 1 1 36,44A28,28 0 1 1 92,44Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="66" android:centerY="42" android:gradientRadius="30"
+                android:startColor="#FFE3A8" android:endColor="#F0A24B" />
+        </aapt:attr>
+    </path>
+    <path
+        android:fillColor="#24506B"
+        android:pathData="M0,78L16,60L26,69L40,52L54,68L70,56L84,70L95,60L108,74V108H0Z" />
+    <path
+        android:fillColor="#E8F1F5"
+        android:pathData="M40,52L46.5,59.4L42.5,58.2L40,61.5L37,58.4L33.6,59.8Z M70,56L76.6,62.6L72,61.6L69.4,64.4L66.4,59Z M16,60L20.6,64.2L16.6,64L13.8,66.4L11.4,65.2Z" />
+    <path
+        android:fillColor="#122B3E"
+        android:pathData="M0,90L20,80L44,86L70,79L108,90V108H0Z" />
+</vector>

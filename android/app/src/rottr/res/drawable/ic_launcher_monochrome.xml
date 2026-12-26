@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The explorer in one colour, for themed icons. Written by tools/rottr_icon.py: change the script and run it again, not this file. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillAlpha="1"
+        android:pathData="M62,28.6C58,23.6 50,22.4 43.6,25.4C35.8,29 32,36.4 32,45C31,52 27,57 22,59C27,61 32,60 35,58C33,63 30,65 27,66C34,69 42,68 47,65L58,50L62,36Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillAlpha="0.55"
+        android:pathData="M56,28C62,29.5 66,34 66.6,40C66.8,42.2 66.3,43.4 66.8,44.8C67.8,47.4 70.4,50 71.6,52.2C72.2,53.4 71.2,54.2 68.6,54.3C68.3,55.3 69.6,56 69.9,57.1C70.1,58 69.2,58.3 68.4,58.6C69.2,59 69.5,59.7 69,60.6C68.6,61.4 67.6,61.8 67.7,62.8C67.8,64 68.6,65 67.6,67C66.4,69.4 63,69.6 59.4,68.4C54,66.6 49.4,63 47.6,58L46,40Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillAlpha="1"
+        android:pathData="M60,29C54,24 44,25 39,32C34,40 37,52 42,60C46,63 51,62 53,58C50.4,54 50.6,50 52.6,46C54.4,42 55.4,39 55.6,36C57.6,37.6 61,37.6 64.4,35.2C63.8,32.6 62,30.4 60,29Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillAlpha="1"
+        android:pathData="M56,27.2C60,25.4 65,27 66.6,30.4C67.8,33.2 66.8,36 64,36.8C60.4,37.6 57.4,35.8 56,32.4C55.2,30.4 55,28.4 56,27.2Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillAlpha="0.8"
+        android:pathData="M60.4,29.6C61.8,29.2 63,29.6 63.8,30.5L60.2,32.8C59.6,31.6 59.6,30.2 60.4,29.6Z" />
+</vector>
