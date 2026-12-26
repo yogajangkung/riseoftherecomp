@@ -882,7 +882,8 @@ namespace vk::renderer::detail
             std::unordered_map<uint64_t, vk::reach::Program> programs;
             std::unordered_map<uint64_t, Mesh> meshes;
             View last;
-            uint64_t skipped = 0, skippedIndices = 0, asked = 0, unknown = 0, read = 0;
+            uint64_t skipped = 0, skippedIndices = 0, asked = 0, unknown = 0, read = 0, waited = 0;
+            uint64_t readIn = UINT64_MAX, readNow = 0;  // the frame, and the vertices read in it
         } reach;
 
         bool recording = false;

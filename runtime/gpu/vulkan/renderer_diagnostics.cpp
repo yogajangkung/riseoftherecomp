@@ -1230,10 +1230,10 @@ void vk::renderer::Report()
          (unsigned long long)g.drawsPastIndexBounds);
     if (g.reach.asked)
         LOGI("renderer: %llu draws of %llu indices were wholly off the screen and left out, of %llu asked about;"
-             " %llu had a vertex program whose position is not known, %llu vertices read for it",
+             " %llu had a vertex program whose position is not known, %llu vertices read for it, %llu draws made while theirs waited",
              (unsigned long long)g.reach.skipped, (unsigned long long)g.reach.skippedIndices,
              (unsigned long long)g.reach.asked, (unsigned long long)g.reach.unknown,
-             (unsigned long long)g.reach.read);
+             (unsigned long long)g.reach.read, (unsigned long long)g.reach.waited);
     std::vector<std::pair<uint64_t, const char*>> skipped;
     for (const auto& [why, count] : g.skipped) skipped.push_back({ count, why });
     std::sort(skipped.rbegin(), skipped.rend());

@@ -95,7 +95,7 @@ namespace vk::reach
         for (uint32_t c = 0; c < 4; c++)
         {
             const uint32_t select = (in.swizzle >> (3 * c)) & 7;
-            out[c] = select < 4 ? std::ldexp(raw[select], in.exponent) : select == 5 ? 1.0f : 0.0f;
+            out[c] = select < 4 ? (in.exponent ? std::ldexp(raw[select], in.exponent) : raw[select]) : select == 5 ? 1.0f : 0.0f;
         }
         return true;
     }

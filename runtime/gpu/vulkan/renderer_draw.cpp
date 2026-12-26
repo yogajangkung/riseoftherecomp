@@ -1063,6 +1063,11 @@ namespace
                           mesh.position == position && mesh.index == program.index;
         if (!same || !mesh.stamp || !gpu::watch::Unwritten(physical, mesh.bytes, mesh.stamp))
         {
+            // So many vertices a frame, or one mesh of more: an area's first
+            // frame has millions. The rest are drawn until their turn.
+            static const uint64_t most = env::Number("MW2_REACH_VERTICES", 16384);
+            if (reach.readIn != g.frames) { reach.readIn = g.frames; reach.readNow = 0; }
+            if (reach.readNow && reach.readNow + count > most) { reach.waited++; return false; }
             mesh.stamp = gpu::watch::TrackSteady(physical, uint32_t(words * 4), CompletedSerial, g.frames);
             if (!mesh.stamp) return false;      // the title keeps writing it
             mesh.physical = physical;
@@ -1073,6 +1078,7 @@ namespace
             if (!vk::reach::Boxes(program, vertices, count, endian, mesh.boxes)) mesh.boxes.clear();
             else vk::reach::Divide(program, vertices, count, endian, mesh.boxes);
             reach.read += count;
+            reach.readNow += count;
         }
         if (mesh.boxes.empty()) return false;
 
