@@ -280,6 +280,8 @@ namespace android::perf
     // renderer do not land on the little cluster mid-firefight.
     void PinToBigCores();
     void PinToAllCores();
+    // The calling thread's clock held under MW2_CLOCK_CAP percent (70; 0 for none) of the fastest core's.
+    void CapClock();
     // A thread that must not be late: the guest's main thread. `tid` 0 is
     // the calling thread.
     void RaiseThreadPriority(int tid = 0);

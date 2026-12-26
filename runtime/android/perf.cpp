@@ -29,6 +29,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
@@ -243,6 +244,23 @@ void android::perf::ApplyUclamp()
     }
     LOGI("perf: uClamp on the game thread: min %u%%, max %u%% (util %u/%u); its priority %d, was %d", minPct, maxPct,
          attr.utilMin, attr.utilMax, getpriority(PRIO_PROCESS, 0), before);
+}
+
+// A frame has 33 ms and the busiest thread needs half of it, so the last
+// third of the clock buys nothing and costs the most: a core's power goes up
+// far faster than its speed. An upper bound alone, which an app may set on
+// its own threads; a kernel without uclamp refuses it and nothing changes.
+void android::perf::CapClock()
+{
+    static const uint32_t cap = uint32_t(std::min<uint64_t>(env::Number("MW2_CLOCK_CAP", 70), 100));
+    if (!cap || cap == 100) return;
+    uclamp::SchedAttr attr = uclamp::Make(0, cap);
+    attr.flags &= ~uclamp::kUtilClampMin;
+    const long rc = syscall(__NR_sched_setattr, 0, &attr, 0);
+    static std::atomic<bool> told{ false };
+    if (told.exchange(true)) return;
+    if (rc == 0) LOGI("perf: the title's threads and the renderer's stay under %u%% of the fastest clock (MW2_CLOCK_CAP)", cap);
+    else LOGW("perf: the clock cap was not taken (errno %d)", errno);
 }
 
 uint32_t android::perf::TotalMemoryMB() { return uint32_t(MemInfoKB("MemTotal") / 1024); }

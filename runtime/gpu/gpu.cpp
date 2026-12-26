@@ -122,6 +122,12 @@ namespace
     // The title is in its own wait for an occlusion query's count (gpu::AwaitOcclusionQuery).
     std::atomic<bool> g_queryAwaited{ false };
 
+#ifdef ROTTR_TITLE
+    constexpr uint64_t kRingNapUs = 500;
+#else
+    constexpr uint64_t kRingNapUs = 100;
+#endif
+
     // The ring consumer.
     void Worker()
     {
@@ -132,6 +138,9 @@ namespace
         // got two thirds of it (AYN Thor, 120 Hz): the title's threads are
         // kept off that core, and this one may run there or on theirs.
         platform::SetThreadAffinity(platform::ThreadAffinityRole::PrimeCore);
+#if defined(MW2_ANDROID) && defined(ROTTR_TITLE)
+        android::perf::CapClock();
+#endif
         t_guestPcr = g.gpuPcr;
         LOGI("gpu: ring consumer started");
         g.consumerStarted = std::chrono::steady_clock::now();
@@ -219,7 +228,12 @@ namespace
             // held, and its frames come ten a second: a lap every 2 ms is
             // all it needs.
             if (idleLaps > 10 && away::WaitWhilePaused()) idleLaps = 0;
-            std::this_thread::sleep_for(away::Dark() ? std::chrono::microseconds(2000) : std::chrono::microseconds(100));
+            // Ten laps in, the lull is the title's frame and not a gap between
+            // two pieces of one: thirty frames a second leave half of each
+            // idle, and a lap every 0.1 ms of it kept the phone's fastest core
+            // from ever sleeping. MW2_RING_NAP_US=100 is the old way.
+            static const uint64_t nap = std::clamp<uint64_t>(env::Number("MW2_RING_NAP_US", kRingNapUs), 100, 2000);
+            std::this_thread::sleep_for(std::chrono::microseconds(away::Dark() ? 2000 : idleLaps > 10 ? nap : 100));
         }
         g.consumerStopped = std::chrono::steady_clock::now();
         LOGI("gpu: ring consumer stopped");

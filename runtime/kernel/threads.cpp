@@ -131,6 +131,9 @@ namespace
             hostThread = platform::ThreadId();
             platform::SetThreadAffinity(RoleOn(processor));
             if (audio) RaiseAudio(hostThread);
+#if defined(MW2_ANDROID) && defined(ROTTR_TITLE)
+            else android::perf::CapClock();
+#endif
 
             // ExCreateThread's fourth argument is XAPI's thread-startup shim, and the
             // kernel enters that rather than the routine: it installs the per-thread state

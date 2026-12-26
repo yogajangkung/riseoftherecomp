@@ -393,6 +393,11 @@ namespace
         // same. The scheduler still gives the fastest core to the busiest
         // thread that may have it, which this one is.
         case platform::ThreadAffinityRole::PrimeCore:
+#ifdef ROTTR_TITLE
+            // Thirty frames a second need no core of their own: a Snapdragon 8
+            // Elite's other six do the consumer's work for less heat.
+            if (topology.titleMask) return topology.titleMask;
+#endif
             return topology.primeMask | topology.perfMask;
         case platform::ThreadAffinityRole::PerformanceCore:
         case platform::ThreadAffinityRole::MainThread:
