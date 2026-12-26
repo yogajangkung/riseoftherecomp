@@ -1481,8 +1481,28 @@ void vk::renderer::detail::DrawInSlot(const gpu::RegisterFile& r, const DrawCall
     const bool ofScene = g.scene.on && beforePost && usePitch == g.scene.pitch && passScale == 1 &&
                          colourTarget->samples == VK_SAMPLE_COUNT_1_BIT && colourTarget->stretches &&
                          depthTarget->stretches;
-    colourTarget->drawnWidth = depthTarget->drawnWidth = ofScene ? g.scene.drawnWidth : 0;
-    colourTarget->drawnHeight = depthTarget->drawnHeight = ofScene ? g.scene.drawnHeight : 0;
+    // A draw at the title's own size that is tested against the scene's depth
+    // has that depth at its size first: Rise of the Tomb Raider's camp menus
+    // are panels in the scene, and Lara's outline, as small as she was drawn,
+    // was cut out of them. One that tests and writes none leaves the part.
+    bool keepsDepth = false;
+    if constexpr (T_SCENE_BY_LIGHT)
+        if (!ofScene && DrawnSmaller(*depthTarget))
+        {
+            const gpu::DepthControl control{ r[gpu::RB_DEPTHCONTROL] };
+            constexpr uint32_t kAlways = 7;
+            const bool tests = control.StencilEnable() || (control.ZEnable() && control.ZFunc() != kAlways);
+            keepsDepth = !clearRectangles && !tests && !(control.ZEnable() && control.ZWrite()) &&
+                         !pixel->translation.writesDepth;
+            if (!clearRectangles && tests) StretchDepth(*depthTarget);
+        }
+    colourTarget->drawnWidth = ofScene ? g.scene.drawnWidth : 0;
+    colourTarget->drawnHeight = ofScene ? g.scene.drawnHeight : 0;
+    if (!keepsDepth)
+    {
+        depthTarget->drawnWidth = colourTarget->drawnWidth;
+        depthTarget->drawnHeight = colourTarget->drawnHeight;
+    }
     const VkImageView passDepth = colourOnly ? VK_NULL_HANDLE : depthTarget->view;
     bool opensInstance = colourTarget->view != g.currentColour || passDepth != g.currentDepth;
     // A pipeline and its instance have the same colour attachments.

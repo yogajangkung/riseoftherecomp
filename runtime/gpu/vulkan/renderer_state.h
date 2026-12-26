@@ -1500,6 +1500,8 @@ namespace vk::renderer::detail
         return on && DrawnSmaller(from) && vk::pipeline::PixelTexels() && !at.x && !at.y &&
                width == g.scene.width && height == g.scene.height && surfaceWidth == width && surfaceHeight == height;
     }
+    bool EnsureSingle(Target& target);
+    void StretchDepth(Target& target);
     VkImageBlit SceneBlit(const Target& from, VkImageAspectFlags aspect, VkOffset2D at, VkOffset2D into,
                           uint32_t width, uint32_t height);
 

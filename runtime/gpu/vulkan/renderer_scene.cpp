@@ -388,6 +388,45 @@ namespace vk::renderer::detail
         blit.dstOffsets[1] = { into.x + int32_t(width), into.y + int32_t(height), 1 };
         return blit;
     }
+
+    // The part of a depth surface the scene was drawn in, over the title's
+    // rectangle of the same surface, its stencil with it: through its twin,
+    // as an image is not stretched into itself.
+    void StretchDepth(Target& target)
+    {
+        static const bool on = env::Number("MW2_SCENE_STRETCH_DEPTH", 1) != 0;
+        if (!on || target.samples != VK_SAMPLE_COUNT_1_BIT || !EnsureSingle(target)) return;
+        EndPass();
+        PassTimesCount("the scene's depth stretched for a draw at the title's size");
+        const uint32_t width = std::min(target.width, g.scene.width), height = std::min(target.height, g.scene.height);
+        const VkImageBlit blit = SceneBlit(target, kDepthAspects, { 0, 0 }, { 0, 0 }, width, height);
+        VkImageCopy copy{};
+        copy.srcSubresource = copy.dstSubresource = { kDepthAspects, 0, 0, 1 };
+        copy.extent = { width, height, 1 };
+        const VkImage image = target.image, twin = target.singleImage;
+        RecordBarrier(image, kDepthAspects, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+                      VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                      VK_ACCESS_TRANSFER_READ_BIT, kDepthStages, VK_PIPELINE_STAGE_TRANSFER_BIT);
+        RecordBarrier(twin, kDepthAspects, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0,
+                      VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+        Record([=](VkCommandBuffer command) {
+            vkCmdBlitImage(command, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, twin,
+                           VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_NEAREST);
+        });
+        RecordBarrier(twin, kDepthAspects, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                      VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                      VK_PIPELINE_STAGE_TRANSFER_BIT);
+        RecordBarrier(image, kDepthAspects, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                      VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                      VK_PIPELINE_STAGE_TRANSFER_BIT);
+        Record([=](VkCommandBuffer command) {
+            vkCmdCopyImage(command, twin, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, image,
+                           VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+        });
+        RecordBarrier(image, kDepthAspects, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                      VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, kDepthAccess,
+                      VK_PIPELINE_STAGE_TRANSFER_BIT, kDepthStages);
+    }
 }
 
 #endif  // MW2_HAVE_VULKAN

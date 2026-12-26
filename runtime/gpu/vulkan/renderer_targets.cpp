@@ -491,7 +491,8 @@ namespace vk::renderer::detail
         one.memory = VK_NULL_HANDLE;
         one.view = VK_NULL_HANDLE;
         const VkImageUsageFlags usage = target.depth
-            ? (VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT)
+            ? (VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+               (target.samples == VK_SAMPLE_COUNT_1_BIT ? VK_IMAGE_USAGE_TRANSFER_DST_BIT : 0))   // StretchDepth
             : (VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
         // A view only for the depth twin, which is bound as an attachment; a
         // transfer-only image may not have one.
