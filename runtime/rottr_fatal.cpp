@@ -7,11 +7,15 @@
 #include "ppc_config.h"
 #include "ppc_context.h"
 #include "log.h"
+#include "title.h"
 #include <cstdio>
 #include <cstdlib>
 #include <string>
 
-extern "C" PPC_FUNC(sub_822A4F10);   // vsnprintf
+#ifndef MW2_SPLIT_GAME
+extern "C" PPC_FUNC(sub_822A4F10);
+#endif
+#define T_vsnprintf 822A4F10
 
 extern "C" PPC_FUNC(sub_825380D0)
 {
@@ -26,7 +30,7 @@ extern "C" PPC_FUNC(sub_825380D0)
     call.r5.u64 = format;
     call.r6.u64 = frame + 24;
     PPC_STORE_U8(text, 0);
-    sub_822A4F10(call, base);
+    GUEST_FUNC(T_vsnprintf)(call, base);
     PPC_STORE_U8(text + 2047, 0);
     LOGE("the game gave up, from %08X: %s", from, reinterpret_cast<const char*>(base + text));
     // Who called whom: a frame's caller is stored just below the frame above it.
