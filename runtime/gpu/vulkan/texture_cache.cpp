@@ -228,6 +228,12 @@ namespace
         const gpu::BytesRead* used = nullptr;
         bool usedAsked = false;
         uint64_t usedSignature = 0;
+        // Its pages are written frame after frame and its picture is not:
+        // since when, how often, and that it is no longer watched for it
+        // (NoteIdleWrite).
+        uint64_t idleFrame = 0;
+        uint8_t idleWrites = 0;
+        bool unwatched = false;
         // How many frames to leave before signing this one again. A texture
         // that has not moved in a while is watched less and less, because
         // signing every bound texture every frame cost ten seconds of a ninety
@@ -380,7 +386,7 @@ namespace
         uint64_t epoch = 0;                   // vk::textures::Epoch
         uint64_t segmentsEnded = 0, segmentsWithUploads = 0;
         bool endingSubmission = false;   // inside EndSubmission
-        uint64_t rereadRewritten = 0, changedAfterFirstBind = 0, paddingWritten = 0;
+        uint64_t rereadRewritten = 0, changedAfterFirstBind = 0, paddingWritten = 0, signedUnwatched = 0;
         // Re-reads that took the written pages' boxes (BoxesToRead): how
         // many, the bytes they staged and the bytes of the whole textures.
         uint64_t stagedInParts = 0, partBytes = 0, wholeBytes = 0;
@@ -2233,6 +2239,25 @@ namespace
         flush();
     }
 
+    // The watched memory was written and the picture is what it was. Watching
+    // a page costs two mprotects, and the write to it a fault and two more, on
+    // the title's own thread: for a counter Rise of the Tomb Raider keeps in
+    // the padding of a hundred textures, that was 180 faults a frame and 15% of
+    // the whole game's processor time on the desktop. Such a texture is let go
+    // of, and the bytes of its picture are signed at each frame's first bind.
+    void NoteIdleWrite(Image& image)
+    {
+        // MW2_TEXTURE_UNWATCH=0 goes on watching it.
+        static const bool on = env::Number("MW2_TEXTURE_UNWATCH", 1) != 0;
+        if (!on || !image.usedSignature) return;
+        image.idleWrites = g.frame - image.idleFrame <= 4 ? uint8_t(std::min(image.idleWrites + 1, 3)) : 1;
+        image.idleFrame = g.frame;
+        if (image.idleWrites < 3) return;
+        image.unwatched = true;
+        image.watchStamp = 0;
+        image.signPeriod = 1;
+    }
+
     // The fetch constant is unchanged when only the bytes are, so the cache would
     // otherwise hand back the upload taken the first time the texture was bound.
     void RefreshIfChanged(uint64_t id)
@@ -2282,6 +2307,17 @@ namespace
         stutters::Timed timed(stutters::kRefreshedTextures);
         report::Timed spent(report::kTextures);
 
+        if (image->unwatched)
+        {
+            if (SignUsed(*image) == image->usedSignature)
+            {
+                g.signedUnwatched++;
+                // Watched again now and then: the writes may have stopped.
+                if ((g.frame + id) % 256 != 0) return;
+            }
+            image->unwatched = false;
+        }
+        const bool wasWatched = image->watchStamp != 0;
         image->watchStamp = TrackImage(*image);
         const uint64_t now = SignImage(*image, true);
         if (now == image->signature)
@@ -2294,6 +2330,17 @@ namespace
                 image->signPeriod *= 2;
             // Written back to what the image holds: nothing is owed any more.
             image->restageDue = false;
+            // Or a neighbour in the page was. What it holds is what was signed
+            // only while nothing has been written since.
+            if (wasWatched && !image->fromAnEmptyBlock)
+            {
+                if (!image->usedSignature)
+                {
+                    const uint64_t held = SignUsed(*image);
+                    if (Unchanged(*image)) image->usedSignature = held;
+                }
+                NoteIdleWrite(*image);
+            }
             return;
         }
         // Written, but not where the picture is: the title keeps other things
@@ -2305,6 +2352,7 @@ namespace
             image->signature = now;
             image->restageDue = false;
             g.paddingWritten++;
+            NoteIdleWrite(*image);
             return;
         }
         image->rewritten = true;
@@ -2451,6 +2499,14 @@ namespace
             if (!Idle(image)) continue;
             // Nothing names it (Orphan), and no draw has for long enough.
             if (image.orphaned) { Release(uint64_t(i + 1)); continue; }
+            if (image.unwatched)
+            {
+                if (SignUsed(image) == image.usedSignature) continue;
+                g.stale++;
+                g.staleBytes += image.bytes;
+                Release(uint64_t(i + 1));
+                continue;
+            }
             if (!image.watchStamp || Unchanged(image)) continue;
             // The watch answers for whole pages, and a neighbour's write is
             // not this texture's: the bytes decide.
@@ -2906,6 +2962,7 @@ namespace
                 if (job.signature == image.signature || !Restage(job)) return;
                 image.signature = job.signature;
                 image.usedSignature = 0;
+                image.unwatched = false;
                 if (job.measure)
                 {
                     // Counted as the bind's read would have been.
@@ -2937,6 +2994,7 @@ namespace
                     if constexpr (diag::kOn) g.lateRestages.push_back(job.id);
                     image.signature = job.signature;
                     image.usedSignature = 0;
+                    image.unwatched = false;
                     image.fromAnEmptyBlock = false;
                     g.refilledBeforeSubmit++;
                     return;
@@ -3497,6 +3555,9 @@ void vk::textures::Report()
     if (g.paddingWritten)
         LOGI("textures: %llu times only a texture's padding was written, and it was left as it is",
              (unsigned long long)g.paddingWritten);
+    if (g.signedUnwatched)
+        LOGI("textures: %llu times a texture whose pages are written every frame was signed instead of watched",
+             (unsigned long long)g.signedUnwatched);
     if (g.unchangedByWatch)
         LOGI("textures: %llu checks answered by the write watch, nothing signed",
              (unsigned long long)g.unchangedByWatch);
