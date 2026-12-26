@@ -60,7 +60,7 @@ object Dlc {
     // Ghosts' (docs/GHOSTS-BRINGUP.md), and World at War's until its map packs
     // and title update are proven (docs/WAW-BRINGUP.md): its packs need the
     // update, which it does not run.
-    val offered: Boolean = !Title.isBo1 && !Title.isWaw && !Title.isGhosts
+    val offered: Boolean = !Title.isBo1 && !Title.isWaw && !Title.isGhosts && !Title.isRottr
 
     /** The dlc folder: beside the game folder, wherever that is. */
     fun folder(context: Context): File {

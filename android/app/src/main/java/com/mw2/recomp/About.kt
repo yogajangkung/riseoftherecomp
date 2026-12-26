@@ -26,7 +26,7 @@ object About {
                     // No browser on this device: nothing to open the page in.
                 }
             }
-            .setNeutralButton(R.string.entry_discord) { _, _ -> Discord.open(activity) }
+            .apply { if (!Title.isRottr) setNeutralButton(R.string.entry_discord) { _, _ -> Discord.open(activity) } }
             .setNegativeButton(R.string.close, null)
             .show()
     }

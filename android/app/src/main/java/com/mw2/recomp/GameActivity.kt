@@ -1153,6 +1153,7 @@ class GameActivity : AppCompatActivity(), NativeListener {
             textSize = 10f
             typeface = Typeface.MONOSPACE
             setOnClickListener { showConsoleDialog() }
+            if (Title.isRottr) visibility = View.GONE   // Call of Duty's console
         }
         hudHeader.addView(hudTitle, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         hudHeader.addView(hudConsoleBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -1668,7 +1669,7 @@ class GameActivity : AppCompatActivity(), NativeListener {
             val counts = List(Prefs.MAX_BOTS + 1) { if (it == 0) getString(R.string.menu_bots_none) else it.toString() }
             rows.add(GameMenu.Choice(getString(R.string.menu_bots), counts, prefs.botCount.coerceIn(0, Prefs.MAX_BOTS)) { setBotCount(it) })
         }
-        rows.add(GameMenu.Entry(getString(R.string.achievements_title)) { menu.push(achievementsPage()) })
+        if (!Title.isRottr) rows.add(GameMenu.Entry(getString(R.string.achievements_title)) { menu.push(achievementsPage()) })
         rows.add(GameMenu.Entry(getString(R.string.share_performance)) { menu.close(); sharePerformance() })
         rows.add(GameMenu.Entry(getString(R.string.quit)) { menu.push(quitPage()) })
         menu.open(GameMenu.Page(getString(R.string.menu), rows, getString(R.string.menu_hint)))
@@ -1757,7 +1758,7 @@ class GameActivity : AppCompatActivity(), NativeListener {
             }
         })
 
-        rows.add(GameMenu.Choice(
+        if (!Title.isRottr) rows.add(GameMenu.Choice(
             getString(R.string.menu_sun_shadows), resources.getStringArray(R.array.menu_sun_shadows_choices).toList(),
             prefs.sunShadows,
         ) {
@@ -1779,7 +1780,7 @@ class GameActivity : AppCompatActivity(), NativeListener {
         }
 
         val views = (65..110 step 5).toList()
-        rows.add(GameMenu.Choice(
+        if (!Title.isRottr) rows.add(GameMenu.Choice(
             getString(R.string.menu_fov), views.map { getString(R.string.menu_degrees, it) },
             nearest(views, prefs.fov),
         ) {
@@ -1996,15 +1997,15 @@ class GameActivity : AppCompatActivity(), NativeListener {
             applyLook()
         })
         // Read by the on-screen pad as each touch comes up.
-        rows.add(GameMenu.Choice(getString(R.string.tap_to_fire), onOff(), if (prefs.tapToFire) 1 else 0) {
+        if (!Title.isRottr) rows.add(GameMenu.Choice(getString(R.string.tap_to_fire), onOff(), if (prefs.tapToFire) 1 else 0) {
             prefs.tapToFire = it == 1
         })
         // Read by the on-screen pad as Fire goes down (AimWhenFiring).
-        rows.add(GameMenu.Choice(getString(R.string.aim_when_firing), onOff(), if (prefs.aimWhenFiring) 1 else 0) {
+        if (!Title.isRottr) rows.add(GameMenu.Choice(getString(R.string.aim_when_firing), onOff(), if (prefs.aimWhenFiring) 1 else 0) {
             prefs.aimWhenFiring = it == 1
         })
         val aimDelays = (0..AimWhenFiring.MAX_DELAY_MILLIS.toInt() step AimWhenFiring.DELAY_STEP_MILLIS.toInt()).toList()
-        rows.add(GameMenu.Choice(
+        if (!Title.isRottr) rows.add(GameMenu.Choice(
             getString(R.string.menu_aim_when_firing_delay), aimDelays.map { "$it ms" },
             nearest(aimDelays, prefs.aimWhenFiringDelay),
         ) {
@@ -2014,7 +2015,7 @@ class GameActivity : AppCompatActivity(), NativeListener {
         rows.add(GameMenu.Choice(getString(R.string.floating_stick), onOff(), if (prefs.floatingStick) 1 else 0) {
             prefs.floatingStick = it == 1
         })
-        rows.add(GameMenu.Choice(getString(R.string.auto_sprint), onOff(), if (prefs.autoSprint) 1 else 0) {
+        if (!Title.isRottr) rows.add(GameMenu.Choice(getString(R.string.auto_sprint), onOff(), if (prefs.autoSprint) 1 else 0) {
             prefs.autoSprint = it == 1
         })
 

@@ -256,6 +256,7 @@ class SettingsActivity : AppCompatActivity() {
             }
         })
 
+        if (Title.isRottr) hideCallOfDuty()
         switch(R.id.stats, prefs.showStats) { prefs.showStats = it }
         switch(R.id.achievement_popups, prefs.achievementPopups) { prefs.achievementPopups = it }
         switch(R.id.achievement_sound, prefs.achievementSound) { prefs.achievementSound = it }
@@ -596,6 +597,25 @@ class SettingsActivity : AppCompatActivity() {
         rule.post {
             val target = button.left + (button.width - rule.width) / 2f
             rule.animate().translationX(target - rule.left).setDuration(150).start()
+        }
+    }
+
+    /** What works through Call of Duty's engine or its multiplayer, and does nothing in Rise of the Tomb Raider. */
+    private fun hideCallOfDuty() {
+        for (id in intArrayOf(
+            R.id.tab_network, R.id.tab_multiplayer, R.id.fov_label, R.id.fov_slider,
+            R.id.achievement_popups, R.id.achievement_sound,
+            R.id.sun_shadows_label, R.id.sun_shadows, R.id.sun_shadows_hint,
+            R.id.depth_of_field_label, R.id.depth_of_field, R.id.depth_of_field_hint,
+            R.id.tap_to_fire, R.id.aim_when_firing, R.id.aim_when_firing_delay_label, R.id.aim_when_firing_delay,
+            R.id.auto_sprint, R.id.install_mods,
+        )) {
+            val view = findViewById<View>(id)
+            view.visibility = View.GONE
+            // The line under a setting that says what it does goes with it.
+            val parent = view.parent as android.view.ViewGroup
+            val next = parent.getChildAt(parent.indexOfChild(view) + 1)
+            if (next is TextView && next !is Button && next.id == View.NO_ID) next.visibility = View.GONE
         }
     }
 

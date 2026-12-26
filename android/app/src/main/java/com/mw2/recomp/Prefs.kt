@@ -193,7 +193,7 @@ class Prefs(context: Context) {
 
     /** The popup an achievement earned in the game shows over its picture (AchievementToast). */
     var achievementPopups: Boolean
-        get() = store.getBoolean(KEY_ACHIEVEMENT_POPUPS, true)
+        get() = !Title.isRottr && store.getBoolean(KEY_ACHIEVEMENT_POPUPS, true)
         set(value) = store.edit().putBoolean(KEY_ACHIEVEMENT_POPUPS, value).apply()
 
     /** The short chime that goes with it (AchievementChime). */
@@ -646,12 +646,12 @@ class Prefs(context: Context) {
 
     /** A tap on the look area fires a shot. */
     var tapToFire: Boolean
-        get() = store.getBoolean(KEY_TAP_TO_FIRE, false)
+        get() = !Title.isRottr && store.getBoolean(KEY_TAP_TO_FIRE, false)
         set(value) = store.edit().putBoolean(KEY_TAP_TO_FIRE, value).apply()
 
     /** The on-screen Fire button also aims: the left trigger at once, the right one when the sights are up (AimWhenFiring). */
     var aimWhenFiring: Boolean
-        get() = store.getBoolean(KEY_AIM_WHEN_FIRING, false)
+        get() = !Title.isRottr && store.getBoolean(KEY_AIM_WHEN_FIRING, false)
         set(value) = store.edit().putBoolean(KEY_AIM_WHEN_FIRING, value).apply()
 
     /** Milliseconds from Fire down to the right trigger when [aimWhenFiring] holds the left one first. */
@@ -667,7 +667,7 @@ class Prefs(context: Context) {
 
     /** The movement stick pushed to its edge for a moment presses the game's sprint, the left stick's click (AutoSprint). */
     var autoSprint: Boolean
-        get() = store.getBoolean(KEY_AUTO_SPRINT, false)
+        get() = !Title.isRottr && store.getBoolean(KEY_AUTO_SPRINT, false)
         set(value) = store.edit().putBoolean(KEY_AUTO_SPRINT, value).apply()
 
     /** The gyroscope turning the view: [GYRO_OFF], [GYRO_ALWAYS] or [GYRO_AIMING]. */

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the launcher has for Call of Duty's games alone, taken out of this one. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
+    <application>
+        <activity android:name="com.mw2.recomp.DlcActivity" tools:node="remove" />
+        <activity android:name="com.mw2.recomp.AchievementsActivity" tools:node="remove" />
+        <activity android:name="com.mw2.recomp.CamoPacksActivity" tools:node="remove" />
+        <service android:name="com.mw2.recomp.PerfSendJob" tools:node="remove" />
+    </application>
+</manifest>

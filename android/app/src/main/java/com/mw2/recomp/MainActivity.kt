@@ -185,6 +185,10 @@ class MainActivity : AppCompatActivity() {
         // disc's version alone: no other to point at.
         if (Title.isMw3 || Title.isRottr || Title.both) tu6Button.visibility = android.view.View.GONE
         if (BuildConfig.UPDATE_REPO.isEmpty()) updatesButton.visibility = android.view.View.GONE
+        // Call of Duty's extras, and the pages of the project this launcher comes from.
+        if (Title.isRottr) for (id in intArrayOf(R.id.gap_groups, R.id.group_extras, R.id.entry_mods, R.id.entry_achievements, R.id.entry_report, R.id.entry_discord)) {
+            findViewById<android.view.View>(id).visibility = android.view.View.GONE
+        }
 
         directLaunchSwitch.isChecked = prefs.autoLaunch
         directLaunchSwitch.setOnCheckedChangeListener { _, isChecked ->
@@ -996,7 +1000,7 @@ class MainActivity : AppCompatActivity() {
         // Hidden, not gone: the large button keeps its size.
         val shown = if (ready) android.view.View.VISIBLE else android.view.View.INVISIBLE
         groupPlay.visibility = shown
-        groupExtras.visibility = shown
+        if (!Title.isRottr) groupExtras.visibility = shown
         if (ready) {
             // Set up before this version, or by the setup just left: its
             // step for the map packs is a first setup's (Prefs.setupFinished).
