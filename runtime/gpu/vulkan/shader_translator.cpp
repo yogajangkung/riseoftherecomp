@@ -2976,6 +2976,18 @@ namespace
                 biased = Emit(Op::LogicalAnd, m_bool, { stored, sign });
             }
             const Id value = Component(sampled, i);
+            if (packed)
+            {
+                // (2x - 1) * scale or x * scale as one multiply and add,
+                // with both terms the draw's: the scale is a power of two, so
+                // the sum is rounded as it was. Less nought, not plus: that
+                // leaves a negative nought one.
+                const Id by = Emit(Op::Select, m_float,
+                                   { biased, Emit(Op::FAdd, m_float, { scale, scale }), scale });
+                const Id less = Emit(Op::Select, m_float, { biased, scale, m_module.ConstantF(0.0f) });
+                components[i] = Emit(Op::FSub, m_float, { Emit(Op::FMul, m_float, { value, by }), less });
+                continue;
+            }
             const Id twice = Emit(Op::FSub, m_float,
                                   { Emit(Op::FMul, m_float, { value, m_module.ConstantF(2.0f) }),
                                     m_module.ConstantF(1.0f) });
@@ -4065,7 +4077,14 @@ namespace
                 Id wanted = Emit(Op::INotEqual, m_bool,
                                  { Emit(Op::BitwiseAnd, m_uint, { flag, m_module.ConstantU(1u << i) }),
                                    m_module.ConstantU(0) });
-                Id wanted3 = Emit(Op::CompositeConstruct, bool3, { wanted, wanted, wanted });
+                // Branched round and not chosen from: most targets are not
+                // the gamma form, and the curve is sixty operations a pixel.
+                // One value for the draw, so its pixels go one way. Nothing of
+                // the record is read inside (PlaceRecordLoads).
+                const Id encode = m_module.Allocate(), after = m_module.Allocate();
+                Module::Emit(m_module.Code(), Op::SelectionMerge, { after, kSelectionControlNone });
+                Module::Emit(m_module.Code(), Op::BranchConditional, { wanted, encode, after });
+                Module::Emit(m_module.Code(), Op::Label, { encode });
                 Id value = Emit(Op::Load, m_float4, { colour });
                 Id rgb = Emit(Op::VectorShuffle, float3, { value, value, 0, 1, 2 });
                 // Saturate first; NClamp puts a NaN at zero rather than leaving
@@ -4094,14 +4113,15 @@ namespace
                                   { Emit(Op::VectorTimesScalar, float3,
                                          { stepped, m_module.ConstantF(1.0f / 255.0f) }),
                                     offsetOf });
-                Id chosen = Emit(Op::Select, float3, { wanted3, encoded, rgb });
                 Id alpha = Emit(Op::CompositeExtract, m_float, { value, 3 });
                 Module::Emit(m_module.Code(), Op::Store,
                              { colour, Emit(Op::CompositeConstruct, m_float4,
-                                            { Emit(Op::CompositeExtract, m_float, { chosen, 0 }),
-                                              Emit(Op::CompositeExtract, m_float, { chosen, 1 }),
-                                              Emit(Op::CompositeExtract, m_float, { chosen, 2 }),
+                                            { Emit(Op::CompositeExtract, m_float, { encoded, 0 }),
+                                              Emit(Op::CompositeExtract, m_float, { encoded, 1 }),
+                                              Emit(Op::CompositeExtract, m_float, { encoded, 2 }),
                                               alpha }) });
+                Module::Emit(m_module.Code(), Op::Branch, { after });
+                Module::Emit(m_module.Code(), Op::Label, { after });
             }
         }
 

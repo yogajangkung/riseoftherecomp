@@ -202,7 +202,8 @@ namespace
         kOpFMul = 133, kOpFDiv = 136, kOpVectorTimesScalar = 142, kOpLogicalOr = 166, kOpLogicalAnd = 167,
         kOpLogicalNot = 168, kOpSelect = 169, kOpIEqual = 170, kOpINotEqual = 171, kOpFOrdEqual = 180,
         kOpFOrdNotEqual = 182, kOpFOrdLessThan = 184, kOpFOrdGreaterThan = 186, kOpFOrdLessThanEqual = 188,
-        kOpFOrdGreaterThanEqual = 190, kOpShiftRightLogical = 194, kOpBitwiseAnd = 199, kOpLabel = 248, kOpKill = 252,
+        kOpFOrdGreaterThanEqual = 190, kOpShiftRightLogical = 194, kOpBitwiseAnd = 199, kOpSelectionMerge = 247, kOpLabel = 248,
+        kOpBranch = 249, kOpBranchConditional = 250, kOpKill = 252,
         kOpReturn = 253,
     };
     enum : uint32_t { kGlslTrunc = 3, kGlslFAbs = 4, kGlslFMin = 37, kGlslFMax = 40, kGlslFClamp = 43, kGlslFma = 50, kGlslNClamp = 81 };
@@ -323,8 +324,8 @@ namespace
             return found == memory.end() ? Value{} : found->second;
         }
 
-        // Runs the function from its first block to its return. Only a module of one block:
-        // a branch or a merge is an instruction this does not know.
+        // Runs the function from its first block to its return. Blocks may
+        // branch forward, round a selection; a loop is an instruction this does not know.
         bool Run()
         {
             memory.clear();
@@ -339,7 +340,19 @@ namespace
                 const uint32_t* o = &m_words[at + 1];
                 at += count;
                 if (op == kOpReturn) return error.empty();
-                if (op == kOpFunction || op == kOpLabel || op == kOpFunctionEnd) continue;
+                if (op == kOpFunction || op == kOpLabel || op == kOpFunctionEnd || op == kOpSelectionMerge) continue;
+                if (op == kOpBranch || op == kOpBranchConditional)
+                {
+                    const uint32_t target = op == kOpBranch ? o[0] : Of(o[0])[0] ? o[1] : o[2];
+                    while (at < m_words.size() && ((m_words[at] & 0xFFFF) != kOpLabel || m_words[at + 1] != target))
+                    {
+                        if (!(m_words[at] >> 16)) { error = "a broken instruction"; return false; }
+                        at += m_words[at] >> 16;
+                    }
+                    if (at < m_words.size()) continue;
+                    error = "a branch that does not go forward";
+                    return false;
+                }
                 if (!Step(op, o, count - 1)) return false;
             }
             error = "the function does not return";
