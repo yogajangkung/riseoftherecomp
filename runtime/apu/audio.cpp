@@ -176,6 +176,35 @@ namespace
         }
     }
 
+    // Whether the title's mix has sound in it: said when it changes, looked at
+    // every five seconds of sound. A phone played a whole run without any, its
+    // stream open and its volume up, and the log could not say whose silence
+    // it was. The mixer's thread alone.
+    struct Level
+    {
+        float peak = 0;
+        uint32_t frames = 0, broken = 0;
+        int heard = -1;                                // not said yet
+    } g_level;
+
+    void NoteLevel(uint32_t samplesGuestAddress)
+    {
+        const uint32_t* in = reinterpret_cast<const uint32_t*>(guest::Base() + samplesGuestAddress);
+        for (uint32_t s = 0; s < kFrameFloats; s++)
+        {
+            const uint32_t bits = __builtin_bswap32(in[s]);
+            float sample; std::memcpy(&sample, &bits, 4);
+            if ((bits & 0x7F800000u) == 0x7F800000u) g_level.broken++;      // not a number, or endless
+            else g_level.peak = std::max(g_level.peak, std::fabs(sample));
+        }
+        if (++g_level.frames < 5 * 48000 / kSamplesPerChannel) return;
+        const int heard = g_level.peak > 1e-4f;
+        if (heard != g_level.heard || g_level.broken)
+            LOGI("audio: the title's mix %s (the loudest sample of the last 5 s is %.4f, %u were not numbers)",
+                 heard ? "has sound" : "is silent", double(g_level.peak), g_level.broken);
+        g_level = { 0, 0, 0, heard };
+    }
+
     void OpenOutput()
     {
 #ifdef MW2_ANDROID
@@ -572,6 +601,7 @@ void apu::audio::SubmitFrame(uint32_t handle, uint32_t samplesGuestAddress)
     std::memcpy(others, g_others, sizeof others);
     std::memset(g_others, 0, sizeof g_others);
     Dump(samplesGuestAddress);
+    NoteLevel(samplesGuestAddress);
     // The game is away and kept going: nobody hears it. The sink's stream is
     // paused (android::audio::SetPaused), so the frame would sit in its ring
     // until the ring is full; it is dropped here, and the mixer's frame was
