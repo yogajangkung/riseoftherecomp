@@ -60,7 +60,7 @@ namespace spirv
 
     enum class Glsl : uint32_t
     {
-        Trunc = 3, FAbs = 4, Floor = 8, Fract = 10, Sin = 13, Cos = 14,
+        Trunc = 3, FAbs = 4, FSign = 6, Floor = 8, Fract = 10, Sin = 13, Cos = 14,
         Pow = 26, Exp2 = 29, Log2 = 30, Sqrt = 31, InverseSqrt = 32,
         SMin = 39, FMin = 37, SMax = 42, FMax = 40, FClamp = 43, SClamp = 45,
         FMix = 46, Step = 48, SmoothStep = 49, Fma = 50, Length = 66, Normalize = 69,

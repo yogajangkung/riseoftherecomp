@@ -42,6 +42,16 @@ namespace
         return zero;
     }
 
+    // The title's T_FETCH_INDEX_NUDGE (title.h), or MW2_FETCH_INDEX_NUDGE=<thousandths>.
+    float FetchIndexNudge()
+    {
+        static const float nudge = [] {
+            const char* const asked = env::Text("MW2_FETCH_INDEX_NUDGE");
+            return asked ? float(std::atof(asked)) / 1000.0f : T_FETCH_INDEX_NUDGE;
+        }();
+        return nudge;
+    }
+
     const DebugCapture& DebugConfig()
     {
         static const DebugCapture config = [] {
@@ -216,6 +226,16 @@ namespace
         Id Times(Id type, Id a, Id b);
         Id Glsl450(Glsl instruction, Id type, std::initializer_list<uint32_t> operands);
         Id Splat(float value) { return m_module.ConstantSplatF(value); }
+        // In a pixel program that reads a buffer, what it truncates is an index into it: whole at a pixel's
+        // centre but for what interpolating it left, which `nudge` away from nought makes up for.
+        Id Truncated(Id type, Id value, Id nudge)
+        {
+            if (FetchIndexNudge() != 0.0f && m_type == shader::Type::Pixel &&
+                (m_result.vertexFetchPairs[0] | m_result.vertexFetchPairs[1] | m_result.vertexFetchPairs[2]))
+                value = Emit(Op::FAdd, type, { value, Emit(Op::FMul, type,
+                                                           { Glsl450(Glsl::FSign, type, { value }), nudge }) });
+            return Glsl450(Glsl::Trunc, type, { value });
+        }
         Id Component(Id vector, uint32_t index)
         {
             return Emit(Op::CompositeExtract, m_float, { vector, index });
@@ -1821,7 +1841,7 @@ namespace
         case VectorOpcode::Sge:   return compare(Op::FOrdGreaterThanEqual);
         case VectorOpcode::Sne:   return compare(Op::FOrdNotEqual);
         case VectorOpcode::Frc:   return Glsl450(Glsl::Fract, m_float4, { a });
-        case VectorOpcode::Trunc: return Glsl450(Glsl::Trunc, m_float4, { a });
+        case VectorOpcode::Trunc: return Truncated(m_float4, a, Splat(FetchIndexNudge()));
         case VectorOpcode::Floor: return Glsl450(Glsl::Floor, m_float4, { a });
         case VectorOpcode::Mad:
             return m_zeroTimes ? Emit(Op::FAdd, m_float4, { Times(m_float4, a, b), c })
@@ -1964,7 +1984,9 @@ namespace
         case ScalarOpcode::Sges:   r = compare(Op::FOrdGreaterThanEqual); break;
         case ScalarOpcode::Snes:   r = compare(Op::FOrdNotEqual); break;
         case ScalarOpcode::Frcs:   r = unary(Glsl::Fract); break;
-        case ScalarOpcode::Truncs: r = unary(Glsl::Trunc); break;
+        case ScalarOpcode::Truncs:
+            r = Truncated(m_float, x, m_module.ConstantF(FetchIndexNudge()));
+            break;
         case ScalarOpcode::Floors: r = unary(Glsl::Floor); break;
         case ScalarOpcode::Exp:    r = unary(Glsl::Exp2); break;
         case ScalarOpcode::Log:

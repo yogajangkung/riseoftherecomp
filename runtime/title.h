@@ -4509,6 +4509,17 @@
 #ifndef T_UNTESTED_PROGRAMS
 #define T_UNTESTED_PROGRAMS    0
 #endif
+// What is added to a number a pixel program that reads a buffer truncates: Rise
+// of the Tomb Raider lights its objects by probes, a pixel each, whose index is
+// 64 a tile and 8 a row and 1 a column of interpolated places. At a pixel's
+// centre that is a whole number, and a chip whose interpolation leaves it a hair
+// under (an Adreno 830) reads the probe before it: snow and rocks flashed.
+#if defined(ROTTR_TITLE)
+#define T_FETCH_INDEX_NUDGE    0.125f
+#endif
+#ifndef T_FETCH_INDEX_NUDGE
+#define T_FETCH_INDEX_NUDGE    0.0f
+#endif
 // Whether a vertex program fetches by an index it works out -- Rise of the
 // Tomb Raider's bones and placements, a matrix each -- so that the draw's own
 // range of vertices says nothing of what it reads there.
